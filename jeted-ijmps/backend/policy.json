@@ -263,8 +263,28 @@
     ],
     "system": [
       "*"
+    ],
+    "office": [
+      "queue.view",
+      "screen",
+      "message"
+    ],
+    "production": [
+      "production"
+    ],
+    "integrity": [
+      "queue.view",
+      "audit.view"
     ]
   },
+  "mfa_required_roles": [
+    "editor",
+    "eic",
+    "admin",
+    "office",
+    "production",
+    "integrity"
+  ],
   "default_deadlines_days": {
     "screening": 3,
     "assign": 2,

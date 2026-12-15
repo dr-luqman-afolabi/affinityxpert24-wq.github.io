@@ -72,3 +72,14 @@ def test_admin_has_no_identity_permissions(perm: str) -> None:
     assert not P.can("admin", perm)
     assert not P.can("author", perm)
     assert not P.can("reviewer", perm)
+
+
+def test_password_policy_data_file_ships_with_the_package() -> None:
+    from pathlib import Path
+
+    import app.security as sec
+
+    assert (Path(sec.__file__).parent / "data" / "common_passwords.txt").is_file()
+    assert sec.password_problems(
+        "password123"
+    )  # would raise FileNotFoundError if the data file were missing from an installed package

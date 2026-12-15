@@ -30,5 +30,5 @@ window.JETED_CONFIG = {
   /* Placeholder palette. Replace with University of Kigali brand tokens once supplied. */
   theme: { primary: '#14385c', primaryDark: '#0c2540', accent: '#b88a2e', surface: '#f5f7fa', ink: '#1b2430' },
   limits: { maxFileMB: 100, reviewerCap: 3, allowedExt: ['docx', 'pdf', 'csv', 'xlsx', 'txt', 'zip'] },
-  contact: { editorialOffice: 'Editorial office contact — to be configured' }
+  contact: { editorialOffice: 'JETED@uok.ac.rw' }
 };

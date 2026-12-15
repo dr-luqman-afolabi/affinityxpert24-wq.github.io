@@ -25,6 +25,7 @@ class Policy:
     transitions: dict[str, dict[str, frozenset[str]]]
     system_transitions: dict[str, frozenset[str]]
     permissions: dict[str, frozenset[str]]
+    mfa_required_roles: frozenset[str]
     default_deadlines_days: dict[str, int]
     reminder_ladder: tuple[tuple[str, int], ...]
     raw: dict[str, object]
@@ -52,6 +53,7 @@ def load_policy(path: Path | str | None = None) -> Policy:
         transitions={f: {t: frozenset(r) for t, r in tos.items()} for f, tos in data["transitions"].items()},
         system_transitions={f: frozenset(t) for f, t in data["system_transitions"].items()},
         permissions={r: frozenset(p) for r, p in data["permissions"].items()},
+        mfa_required_roles=frozenset(data["mfa_required_roles"]),
         default_deadlines_days=dict(data["default_deadlines_days"]),
         reminder_ladder=tuple((x["step"], int(x["offset_days"])) for x in data["reminder_ladder"]),
         raw=data,

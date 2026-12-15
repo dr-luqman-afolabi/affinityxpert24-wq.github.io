@@ -87,4 +87,4 @@ Current Chrome and Edge (tested); current Firefox and Safari are expected to wor
 Tests used a self-signed certificate on a test machine; the real certificate and DNS were not available to the tester.
 
 ## 10. Support contact
-Editorial/technical contact: **to be completed by the University** (name, email, phone) before hand-over.
+Editorial office email: **JETED@uok.ac.rw**. The University still needs to add a named technical contact (name, phone) for DIT before hand-over.

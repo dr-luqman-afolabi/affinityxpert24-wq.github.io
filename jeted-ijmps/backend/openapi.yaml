@@ -13,6 +13,12 @@ servers:
 security:
   - session: []
 paths:
+  /meta:
+    get:
+      summary: Public, non-sensitive platform metadata (states, reminder ladder, default deadlines)
+      security: []
+      x-roles: [public]
+      responses: { '200': { description: Metadata } }
   /auth/register:
     post:
       summary: Create an account and send a verification email
@@ -36,20 +42,58 @@ paths:
       x-roles: [public]
       x-audit: auth.login
       requestBody: { required: true, content: { application/json: { schema: { type: object, required: [email, password], properties: { email: { type: string, format: email }, password: { type: string } } } } } }
-      responses: { '200': { description: Session established or MFA challenge }, '401': { $ref: '#/components/responses/Problem' }, '429': { $ref: '#/components/responses/Problem' } }
+      responses: { '200': { description: 'Session established; status is ok, mfa_required or mfa_enrollment_required' }, '401': { $ref: '#/components/responses/Problem' }, '429': { $ref: '#/components/responses/Problem' } }
   /auth/mfa/verify:
     post:
-      summary: Complete TOTP challenge
-      x-roles: [author, reviewer, editor, eic, admin]
+      summary: Complete the TOTP (or recovery-code) challenge; rotates the session
+      x-roles: [author, reviewer, editor, eic, office, production, admin, integrity]
       x-audit: auth.mfa
+      requestBody: { required: true, content: { application/json: { schema: { type: object, properties: { code: { type: string, pattern: '^[0-9]{6}$' }, recovery_code: { type: string } } } } } }
+      responses: { '200': { description: MFA passed; new session cookie and CSRF token }, '401': { $ref: '#/components/responses/Problem' }, '429': { $ref: '#/components/responses/Problem' } }
+  /auth/mfa/enroll:
+    post:
+      summary: Start TOTP enrolment (secret shown once)
+      x-roles: [author, reviewer, editor, eic, office, production, admin, integrity]
+      x-audit: auth.mfa.enroll
+      responses: { '200': { description: Secret and otpauth URI }, '409': { $ref: '#/components/responses/Problem' } }
+  /auth/mfa/confirm:
+    post:
+      summary: Confirm enrolment with a first code; returns recovery codes once
+      x-roles: [author, reviewer, editor, eic, office, production, admin, integrity]
+      x-audit: auth.mfa.enabled
       requestBody: { required: true, content: { application/json: { schema: { type: object, required: [code], properties: { code: { type: string, pattern: '^[0-9]{6}$' } } } } } }
-      responses: { '204': { description: OK }, '401': { $ref: '#/components/responses/Problem' } }
+      responses: { '200': { description: Enabled }, '401': { $ref: '#/components/responses/Problem' } }
+  /auth/logout:
+    post:
+      summary: Revoke the current session
+      x-roles: [author, reviewer, editor, eic, office, production, admin, integrity]
+      x-audit: auth.logout
+      responses: { '204': { description: Signed out } }
+  /me:
+    get:
+      summary: Current session state and user (also returns the CSRF token)
+      x-roles: [author, reviewer, editor, eic, office, production, admin, integrity]
+      responses: { '200': { description: Session state }, '401': { $ref: '#/components/responses/Problem' } }
+  /auth/orcid/start:
+    get:
+      summary: Begin ORCID OAuth (state bound to the session)
+      x-roles: [author, reviewer, editor, eic, office, production, admin, integrity]
+      x-audit: auth.orcid.start
+      responses: { '302': { description: Redirect to ORCID }, '503': { $ref: '#/components/responses/Problem' } }
   /auth/orcid/callback:
     get:
       summary: ORCID OAuth callback; sets orcid_verified
-      x-roles: [author, reviewer, editor, eic]
+      x-roles: [author, reviewer, editor, eic, office, production, admin, integrity]
       x-audit: auth.orcid.link
-      responses: { '302': { description: Redirect to profile } }
+      responses: { '302': { description: Redirect to profile }, '400': { $ref: '#/components/responses/Problem' } }
+  /admin/users/{user_id}/roles:
+    parameters: [{ name: user_id, in: path, required: true, schema: { type: string, format: uuid } }]
+    put:
+      summary: Replace a user's roles in this journal (revokes their sessions; not allowed on yourself)
+      x-roles: [admin]
+      x-audit: user.roles
+      requestBody: { required: true, content: { application/json: { schema: { type: object, required: [roles], properties: { roles: { type: array, items: { type: string } } } } } } }
+      responses: { '200': { description: Updated }, '403': { $ref: '#/components/responses/Problem' }, '404': { $ref: '#/components/responses/Problem' } }
   /manuscripts:
     post:
       summary: Create a draft submission
@@ -233,7 +277,7 @@ paths:
   /admin/audit:
     get:
       summary: Audit log with chain verification
-      x-roles: [eic, admin]
+      x-roles: [eic, admin, integrity]
       responses: { '200': { description: Entries and chain status } }
   /admin/break-glass:
     post:

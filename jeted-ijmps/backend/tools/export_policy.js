@@ -7,6 +7,14 @@ const ctx = { window: {}, localStorage: { getItem() { return null; }, setItem() 
 vm.createContext(ctx);
 ['config', 'core', 'data'].forEach(f => vm.runInContext(fs.readFileSync(path.join(site, f + '.js'), 'utf8'), ctx));
 const J = ctx.window.JETED, seed = J.seed();
+// Roles that exist in the PRD/DB enum but not in the prototype. Deliberately least-privilege; none may decide, publish or see identities.
+// PROPOSED: the University must confirm these (PRD §17). Everything else is generated from the prototype.
+const BACKEND_ROLES = {
+  office: ['queue.view', 'screen', 'message'],
+  production: ['production'],
+  integrity: ['queue.view', 'audit.view']
+};
+const MFA_REQUIRED_ROLES = ['editor', 'eic', 'admin', 'office', 'production', 'integrity'];
 const out = {
   _comment: 'GENERATED from site/js/core.js by tools/export_policy.js — do not edit by hand.',
   version: 1,
@@ -15,7 +23,8 @@ const out = {
   transitions: Object.fromEntries(Object.entries(J.TRANS).map(([from, to]) => [from, to])),
   system_transitions: J.SYSTEM_TRANSITIONS,
   withdrawable_from: J.WITHDRAWABLE,
-  permissions: J.PERMS,
+  permissions: Object.assign({}, J.PERMS, BACKEND_ROLES),
+  mfa_required_roles: MFA_REQUIRED_ROLES,
   default_deadlines_days: seed.settings.deadlines,
   reminder_ladder: J.LADDER.map(([step, offset_days]) => ({ step, offset_days })),
   review_mode_default: seed.settings.reviewMode,

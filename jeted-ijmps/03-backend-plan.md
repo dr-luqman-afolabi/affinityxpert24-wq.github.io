@@ -88,7 +88,7 @@ The plan below assumes **B**. If A is chosen, modules `review`, `files` and part
 - **TOTP MFA** mandatory for `editor`, `eic`, `admin`, `office`, `production`, `integrity`; optional for authors/reviewers (recommended). Recovery codes.
 - **ORCID** via OAuth; `orcid_verified` is set only after the ORCID callback — never from typed text.
 - Optional **OIDC/SAML SSO** for UoK staff (decision D3), mapped to roles by admin.
-- Server-side sessions in Redis; cookie `HttpOnly; Secure; SameSite=Lax`; rotation on login/privilege change; CSRF token header on mutating calls.
+- Server-side sessions in PostgreSQL (see ADR-002; Redis stays for the worker queue); cookie `HttpOnly; Secure; SameSite=Lax`; rotation on login/privilege change; CSRF token header on mutating calls.
 - Reviewer invitation links: random token, **store only the hash**, short expiry, single use; decline works without login, accept requires account creation/login.
 
 ### 5.2 Identity firewall (defence in depth)

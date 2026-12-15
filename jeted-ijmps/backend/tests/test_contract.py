@@ -20,7 +20,7 @@ OPS = [
     for m, op in item.items()
     if m in ("get", "post", "put", "patch", "delete")
 ]
-PLANNED_ROLES = {"production"}  # in the PRD, not yet in policy.json (B1)
+PLANNED_ROLES: set[str] = set()
 
 
 def test_openapi_is_valid() -> None:

@@ -10,9 +10,12 @@ from fastapi.responses import JSONResponse
 from sqlalchemy import text
 from sqlalchemy.exc import SQLAlchemyError
 
+from app import errors
 from app.config import Settings, get_settings
 from app.db import make_engine
 from app.policy import Policy, get_policy
+from app.routers import admin as admin_router
+from app.routers import auth as auth_router
 
 SECURITY_HEADERS = {
     "X-Content-Type-Options": "nosniff",
@@ -34,6 +37,10 @@ def create_app(settings: Settings | None = None, policy: Policy | None = None) -
         openapi_url="/api/openapi.json" if settings.docs_enabled else None,
     )
     engine = make_engine(settings)
+    app.state.engine, app.state.settings, app.state.policy = engine, settings, policy
+    errors.install(app)
+    app.include_router(auth_router.router, prefix="/api/v1")
+    app.include_router(admin_router.router, prefix="/api/v1")
 
     @app.middleware("http")
     async def baseline(request: Request, call_next: Callable[[Request], Awaitable[Response]]) -> Response:

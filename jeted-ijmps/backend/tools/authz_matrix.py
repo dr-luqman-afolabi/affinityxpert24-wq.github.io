@@ -12,7 +12,7 @@ ROOT = Path(__file__).resolve().parent.parent
 OUT = ROOT / "docs" / "authz-matrix.md"
 METHODS = ("get", "post", "put", "patch", "delete")
 # Roles that exist in the PRD/OpenAPI but not yet in the prototype-derived policy.json (added in B1 with their permissions).
-PLANNED_ROLES = frozenset({"production"})
+PLANNED_ROLES: frozenset[str] = frozenset()
 
 
 def build() -> str:

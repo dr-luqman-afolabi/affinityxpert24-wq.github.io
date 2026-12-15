@@ -1,4 +1,4 @@
-"""Test fixtures. DB tests need PostgreSQL 16.
+"""Test fixtures. DB tests need PostgreSQL 16. Each test MODULE gets its own freshly migrated database (isolation).
 
 JETED_TEST_ADMIN_URL   superuser URL (default postgresql://postgres@127.0.0.1:54329/postgres)
 JETED_REQUIRE_DB=1     fail (not skip) when the database is unreachable — CI sets this.
@@ -26,7 +26,7 @@ def _swap_db(url: str, name: str) -> str:
     return f"{head}/{name}"
 
 
-@pytest.fixture(scope="session")
+@pytest.fixture(scope="module")
 def db_url() -> Iterator[str]:
     try:
         admin = psycopg.connect(ADMIN_URL, autocommit=True, connect_timeout=3)
@@ -85,3 +85,36 @@ def make_manuscript(
         "INSERT INTO manuscripts (journal_id, submitter_id, state, tracking_no, title) VALUES (%s,%s,%s::ms_state,%s,'T') RETURNING id",
         (journal, submitter, state, tracking),
     ).fetchone()[0]
+
+
+# ---------------------------------------------------------------- API fixtures (B1+)
+APP_PW = "app-test-password"
+
+
+def _as_app_url(admin_style: str, dbname: str) -> str:
+    from urllib.parse import urlparse
+
+    u = urlparse(admin_style)
+    return f"postgresql+psycopg://jeted_app:{APP_PW}@{u.hostname}:{u.port or 5432}/{dbname}"
+
+
+@pytest.fixture(scope="module")
+def app_url(db_url: str) -> str:
+    """Connection URL for the least-privilege `jeted_app` role (the way the API really runs)."""
+    with psycopg.connect(db_url, autocommit=True) as c:
+        c.execute(f"ALTER ROLE jeted_app LOGIN PASSWORD '{APP_PW}'")
+        c.execute(
+            "INSERT INTO journals (code, name) VALUES ('JETED', 'Journal of Enterprise, Technology and Economic Development') ON CONFLICT DO NOTHING"
+        )
+    return _as_app_url(db_url, db_url.rsplit("/", 1)[1])
+
+
+@pytest.fixture()
+def admin(db_url: str) -> Iterator[psycopg.Connection]:
+    """Superuser autocommit connection for arranging/inspecting state outside the API."""
+    c = psycopg.connect(db_url, autocommit=True)
+    c.execute("DELETE FROM login_throttle")  # IP-keyed throttles must not leak between tests
+    try:
+        yield c
+    finally:
+        c.close()

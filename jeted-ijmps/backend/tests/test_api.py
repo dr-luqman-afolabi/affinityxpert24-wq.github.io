@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import base64
+
 import pytest
 from fastapi.testclient import TestClient
 
@@ -10,7 +12,8 @@ from app.main import create_app
 
 
 def client(env: str = "test", url: str | None = None) -> TestClient:
-    s = Settings(env=env, database_url=url or "postgresql+psycopg://x@127.0.0.1:1/none")
+    extra = {"secret_key": "s" * 40, "mfa_key": base64.b64encode(b"k" * 32).decode()} if env == "production" else {}
+    s = Settings(env=env, database_url=url or "postgresql+psycopg://x@127.0.0.1:1/none", **extra)
     return TestClient(create_app(s))
 
 
