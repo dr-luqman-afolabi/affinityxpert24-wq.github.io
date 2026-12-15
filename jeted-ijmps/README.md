@@ -6,6 +6,8 @@ Integrated Journal Management and Publishing System for the *Journal of Enterpri
 |---|---|
 | `01-PRD.md` | Product Requirements Document: personas, lifecycle state machine, ID-tagged requirements, RBAC matrix, deadlines/escalation, audit, AI policy, NFRs, architecture, API outline, risks, open decisions |
 | `02-master-development-prompt.md` | Self-contained prompt for an AI coding agent (Claude Code / Codex): rules, stack, milestones M0–M8 with acceptance criteria, testing/security/ethics requirements, report template |
+| `03-backend-plan.md` | Plan for the real, server-backed system: architecture, security design, hosting/ops, milestones B0–B8, go-live gates, inputs needed from the University |
+| `backend/` | `policy.json` (rules generated from the prototype, drift-checked), `schema.sql` (PostgreSQL), `openapi.yaml` (API contract) |
 | `site/` | **Working prototype website** (static, no build): all portals, signup → publication workflow, sample data. Start with `site/DEPLOYMENT.md` |
 | `site/PROTOTYPE-STATUS.md` | Honest list of what is real, simulated, or not built |
 

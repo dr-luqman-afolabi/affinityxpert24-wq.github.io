@@ -179,6 +179,7 @@
     return { code: 'ok', label: 'Due in ' + Math.ceil(-diff) + 'd', level: 'green' };
   };
   const LADDER = [['T-3', -3], ['T', 0], ['T+1', 1], ['T+3', 3], ['T+7', 7]];
+  J.LADDER = LADDER; J.WITHDRAWABLE = WITHDRAWABLE;
   J.runScheduler = function () {
     J.asSystem(() => {
       const now = J.now();

@@ -1,0 +1,296 @@
+{
+  "_comment": "GENERATED from site/js/core.js by tools/export_policy.js — do not edit by hand.",
+  "version": 1,
+  "states": [
+    "DRAFT",
+    "SUBMITTED",
+    "TECHNICAL_CHECK",
+    "EDITORIAL_SCREENING",
+    "EDITOR_ASSIGNED",
+    "REVIEWERS_INVITED",
+    "IN_REVIEW",
+    "DECISION_PENDING",
+    "MINOR_REVISION",
+    "MAJOR_REVISION",
+    "REVISION_SUBMITTED",
+    "ACCEPTED",
+    "IN_PRODUCTION",
+    "PROOFING",
+    "SCHEDULED",
+    "PUBLISHED",
+    "REJECTED",
+    "WITHDRAWN"
+  ],
+  "terminal_states": [
+    "PUBLISHED",
+    "REJECTED",
+    "WITHDRAWN"
+  ],
+  "transitions": {
+    "DRAFT": {
+      "SUBMITTED": [
+        "author"
+      ]
+    },
+    "SUBMITTED": {
+      "TECHNICAL_CHECK": [
+        "system"
+      ],
+      "WITHDRAWN": [
+        "author"
+      ]
+    },
+    "TECHNICAL_CHECK": {
+      "EDITORIAL_SCREENING": [
+        "editor",
+        "eic"
+      ],
+      "DRAFT": [
+        "editor",
+        "eic"
+      ],
+      "WITHDRAWN": [
+        "author"
+      ]
+    },
+    "EDITORIAL_SCREENING": {
+      "EDITOR_ASSIGNED": [
+        "eic"
+      ],
+      "REJECTED": [
+        "editor",
+        "eic"
+      ],
+      "WITHDRAWN": [
+        "author"
+      ]
+    },
+    "EDITOR_ASSIGNED": {
+      "REVIEWERS_INVITED": [
+        "editor",
+        "eic"
+      ],
+      "REJECTED": [
+        "editor",
+        "eic"
+      ],
+      "WITHDRAWN": [
+        "author"
+      ]
+    },
+    "REVIEWERS_INVITED": {
+      "IN_REVIEW": [
+        "system"
+      ],
+      "WITHDRAWN": [
+        "author"
+      ]
+    },
+    "IN_REVIEW": {
+      "DECISION_PENDING": [
+        "system",
+        "editor",
+        "eic"
+      ],
+      "WITHDRAWN": [
+        "author"
+      ]
+    },
+    "DECISION_PENDING": {
+      "ACCEPTED": [
+        "editor",
+        "eic"
+      ],
+      "MINOR_REVISION": [
+        "editor",
+        "eic"
+      ],
+      "MAJOR_REVISION": [
+        "editor",
+        "eic"
+      ],
+      "REJECTED": [
+        "editor",
+        "eic"
+      ],
+      "WITHDRAWN": [
+        "author"
+      ]
+    },
+    "MINOR_REVISION": {
+      "REVISION_SUBMITTED": [
+        "author"
+      ],
+      "WITHDRAWN": [
+        "author"
+      ]
+    },
+    "MAJOR_REVISION": {
+      "REVISION_SUBMITTED": [
+        "author"
+      ],
+      "WITHDRAWN": [
+        "author"
+      ]
+    },
+    "REVISION_SUBMITTED": {
+      "REVIEWERS_INVITED": [
+        "editor",
+        "eic"
+      ],
+      "DECISION_PENDING": [
+        "editor",
+        "eic"
+      ],
+      "WITHDRAWN": [
+        "author"
+      ]
+    },
+    "ACCEPTED": {
+      "IN_PRODUCTION": [
+        "editor",
+        "eic"
+      ]
+    },
+    "IN_PRODUCTION": {
+      "PROOFING": [
+        "editor",
+        "eic"
+      ]
+    },
+    "PROOFING": {
+      "SCHEDULED": [
+        "editor",
+        "eic"
+      ]
+    },
+    "SCHEDULED": {
+      "PUBLISHED": [
+        "eic"
+      ]
+    }
+  },
+  "withdrawable_from": [
+    "SUBMITTED",
+    "TECHNICAL_CHECK",
+    "EDITORIAL_SCREENING",
+    "EDITOR_ASSIGNED",
+    "REVIEWERS_INVITED",
+    "IN_REVIEW",
+    "DECISION_PENDING",
+    "MINOR_REVISION",
+    "MAJOR_REVISION",
+    "REVISION_SUBMITTED"
+  ],
+  "permissions": {
+    "public": [
+      "public.read"
+    ],
+    "author": [
+      "ms.create",
+      "ms.track.own",
+      "ms.withdraw",
+      "ms.revise",
+      "file.upload.own",
+      "proof.approve"
+    ],
+    "reviewer": [
+      "review.respond",
+      "review.submit",
+      "ms.view.assigned"
+    ],
+    "editor": [
+      "queue.view",
+      "screen",
+      "invite",
+      "decide",
+      "message",
+      "production",
+      "identity.reviewer",
+      "identity.author",
+      "extend",
+      "analytics.own",
+      "audit.assigned"
+    ],
+    "eic": [
+      "queue.view",
+      "queue.view.all",
+      "screen",
+      "assign",
+      "invite",
+      "decide",
+      "message",
+      "production",
+      "publish",
+      "identity.reviewer",
+      "identity.author",
+      "extend",
+      "override",
+      "settings",
+      "analytics",
+      "audit.view"
+    ],
+    "admin": [
+      "users.manage",
+      "settings",
+      "analytics",
+      "audit.view",
+      "breakglass",
+      "ms.metadata"
+    ],
+    "system": [
+      "*"
+    ]
+  },
+  "default_deadlines_days": {
+    "screening": 3,
+    "assign": 2,
+    "invite": 5,
+    "review": 21,
+    "minor": 14,
+    "major": 30,
+    "decision": 7,
+    "production": 14
+  },
+  "reminder_ladder": [
+    {
+      "step": "T-3",
+      "offset_days": -3
+    },
+    {
+      "step": "T",
+      "offset_days": 0
+    },
+    {
+      "step": "T+1",
+      "offset_days": 1
+    },
+    {
+      "step": "T+3",
+      "offset_days": 3
+    },
+    {
+      "step": "T+7",
+      "offset_days": 7
+    }
+  ],
+  "review_mode_default": "double",
+  "automation_defaults": {
+    "autoScreen": true,
+    "autoProduction": true,
+    "autoPublish": true
+  },
+  "limits": {
+    "reviewer_active_cap": 3,
+    "max_file_mb": 100,
+    "allowed_ext": [
+      "docx",
+      "pdf",
+      "csv",
+      "xlsx",
+      "txt",
+      "zip"
+    ]
+  },
+  "tracking_number_format": "{journal}-{YYYY}-{seq:05d}"
+}

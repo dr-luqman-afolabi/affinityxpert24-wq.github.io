@@ -89,12 +89,28 @@
       ${U.card('Privacy ' + dr, `<p>The production system must comply with Rwanda’s data-protection law and applicable international rules. This prototype stores nothing outside your browser.</p>`)}`;
   };
 
+  const ICON = {
+    author: '<circle cx="12" cy="7" r="4"/><path d="M4 21c0-4.4 3.6-8 8-8s8 3.6 8 8"/>',
+    reviewer: '<rect x="5" y="4" width="14" height="17" rx="2"/><path d="M9 4h6v3H9z"/><path d="M9 14l2 2 4-4"/>',
+    editorial: '<path d="M2 5c3-1 7-1 10 1 3-2 7-2 10-1v14c-3-1-7-1-10 1-3-2-7-2-10-1z"/><path d="M12 6v14"/>',
+    admin: '<path d="M12 3l8 3v6c0 5-3.5 8-8 9-4.5-1-8-4-8-9V6z"/><path d="M9 12l2 2 4-4"/>',
+    public: '<circle cx="12" cy="12" r="9"/><path d="M3 12h18"/><path d="M12 3c3 3 3 15 0 18M12 3c-3 3-3 15 0 18"/>',
+    analytics: '<path d="M3 20h18"/><path d="M6 20v-5M10 20V9M14 20v-8M18 20V5"/>'
+  };
   R.portal = function () {
     const me = J.me();
-    const P = [['author', 'a1', 'Author Portal', 'Submit and track manuscripts'], ['reviewer', 'r1', 'Reviewer Portal', 'Review and submit reports'], ['editor', 'e1', 'Editorial Portal', 'Manage editorial decisions'], ['eic', 'eic', 'Editor-in-Chief (Editorial + Analytics)', 'Oversight, configuration, escalations'], ['admin', 'adm', 'Admin Portal', 'Monitor the entire system'], ['public', null, 'Public Portal', 'Access published research']];
-    return `<h1>Portals</h1>${U.notice('warn', '<strong>Demo sign-in.</strong> Choose a fictional user to explore each portal. The production system uses verified email, ORCID, MFA and role-based access — this prototype does <em>not</em> provide real authentication or security.')}
-      <div class="grid3">${P.map(([role, uid, name, desc]) => U.card(esc(name), `<p>${esc(desc)}</p>` + (uid ? `<p><button class="btn primary" data-act="signin" data-uid="${uid}">Enter as ${esc(J.user(uid).name)}</button></p>` : '<p><a class="btn primary" href="#/issues">Open public portal</a></p>'))).join('')}</div>
-      ${me ? `<p>Signed in as <strong>${esc(me.name)}</strong> (${esc(me.role)}). <a href="#/dash">Go to dashboard</a></p>` : ''}`;
+    // Same six portals, order and wording as the approved concept; each opens a demo user for that portal.
+    const P = [
+      ['author', 'Author Portal', 'Submit and track manuscripts', 'a1', '#/dash'],
+      ['reviewer', 'Reviewer Portal', 'Review and submit reports', 'r1', '#/dash'],
+      ['editorial', 'Editorial Portal', 'Manage editorial decisions', 'e1', '#/dash'],
+      ['admin', 'Admin Portal', 'Monitor the entire system', 'adm', '#/dash'],
+      ['public', 'Public Portal', 'Access published research', null, '#/issues'],
+      ['analytics', 'Analytics Portal', 'Monitor journal performance', 'eic', '#/analytics']
+    ];
+    return `<p class="eyebrow">Digital portals</p><h1>Portals</h1>${U.notice('warn', '<strong>Demo sign-in.</strong> Choose a portal to explore it as a fictional user. The production system uses verified email, ORCID, MFA and role-based access — this prototype does <em>not</em> provide real authentication or security.')}
+      <div class="portal-grid">${P.map(([k, name, desc, uid, to]) => `<section class="portal-card"><svg class="picon" viewBox="0 0 24 24" width="30" height="30" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${ICON[k]}</svg><h2>${esc(name)}</h2><p>${esc(desc)}</p>${uid ? `<button class="btn primary" data-act="signin" data-uid="${uid}" data-go="${to}">Open as ${esc(J.user(uid).name)}</button>` : `<a class="btn primary" href="${to}">Open public portal</a>`}</section>`).join('')}</div>
+      ${me ? `<p>Signed in as <strong>${esc(me.name)}</strong> (${esc(me.role)}). <a href="#/dash">Go to dashboard</a></p>` : '<p>New here? <a href="#/signup">Create an account</a>.</p>'}`;
   };
 
   R.notfound = () => `<h1>Page not found</h1><p><a href="#/">Return to the journal home</a></p>`;

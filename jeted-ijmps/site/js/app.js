@@ -43,7 +43,7 @@
 
   const A = {
     toggle: el => { const t = document.getElementById(el.dataset.target); t.hidden = !t.hidden; },
-    signin: el => { J.signIn(el.dataset.uid); go('#/dash'); },
+    signin: el => { J.signIn(el.dataset.uid); go(el.dataset.go || '#/dash'); },
     signout: () => { J.signOut(); go('#/'); },
     clock: el => run(() => J.advance(+el.dataset.d), 'Demo clock advanced; scheduler ran.'),
     reset: () => { if (confirm('Reset all demo data in this browser?')) J.reset(); },

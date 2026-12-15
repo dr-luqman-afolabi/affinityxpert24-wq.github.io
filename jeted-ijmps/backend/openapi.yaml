@@ -1,0 +1,269 @@
+openapi: 3.0.3
+info:
+  title: JETED IJMPS API
+  version: 0.1.0-draft
+  description: |
+    Draft contract for the production backend. Conventions: JSON; RFC 7807 problem details for errors;
+    cursor pagination; `Idempotency-Key` header on mutating POSTs; server-side session cookie (HttpOnly, SameSite=Lax) with CSRF header.
+    Every operation lists its allowed roles in `x-roles` (derived from backend/policy.json) and the audit event it emits in `x-audit`.
+    Responses are role-filtered at the serialiser: author-facing review schemas physically lack reviewer identity.
+servers:
+  - url: https://www.jeted.uok.ac.rw/api/v1
+    description: Requested production host (needs University of Kigali IT provisioning)
+security:
+  - session: []
+paths:
+  /auth/register:
+    post:
+      summary: Create an account and send a verification email
+      security: []
+      x-roles: [public]
+      x-audit: auth.register
+      requestBody: { required: true, content: { application/json: { schema: { $ref: '#/components/schemas/RegisterRequest' } } } }
+      responses: { '202': { description: Accepted (identical response whether or not the email exists) }, '422': { $ref: '#/components/responses/Problem' } }
+  /auth/verify-email:
+    post:
+      summary: Verify an email token
+      security: []
+      x-roles: [public]
+      x-audit: auth.verify
+      requestBody: { required: true, content: { application/json: { schema: { type: object, required: [token], properties: { token: { type: string } } } } } }
+      responses: { '204': { description: Verified }, '400': { $ref: '#/components/responses/Problem' } }
+  /auth/login:
+    post:
+      summary: Password login (step 1); returns mfa_required when applicable
+      security: []
+      x-roles: [public]
+      x-audit: auth.login
+      requestBody: { required: true, content: { application/json: { schema: { type: object, required: [email, password], properties: { email: { type: string, format: email }, password: { type: string } } } } } }
+      responses: { '200': { description: Session established or MFA challenge }, '401': { $ref: '#/components/responses/Problem' }, '429': { $ref: '#/components/responses/Problem' } }
+  /auth/mfa/verify:
+    post:
+      summary: Complete TOTP challenge
+      x-roles: [author, reviewer, editor, eic, admin]
+      x-audit: auth.mfa
+      requestBody: { required: true, content: { application/json: { schema: { type: object, required: [code], properties: { code: { type: string, pattern: '^[0-9]{6}$' } } } } } }
+      responses: { '204': { description: OK }, '401': { $ref: '#/components/responses/Problem' } }
+  /auth/orcid/callback:
+    get:
+      summary: ORCID OAuth callback; sets orcid_verified
+      x-roles: [author, reviewer, editor, eic]
+      x-audit: auth.orcid.link
+      responses: { '302': { description: Redirect to profile } }
+  /manuscripts:
+    post:
+      summary: Create a draft submission
+      x-roles: [author, editor, eic]
+      x-audit: ms.draft.create
+      responses: { '201': { description: Draft, content: { application/json: { schema: { $ref: '#/components/schemas/ManuscriptAuthorView' } } } } }
+    get:
+      summary: List manuscripts visible to the caller (role-scoped)
+      x-roles: [author, editor, eic, admin]
+      parameters:
+        - { name: state, in: query, schema: { type: string } }
+        - { name: overdue, in: query, schema: { type: boolean } }
+        - { name: cursor, in: query, schema: { type: string } }
+      responses: { '200': { description: Page of manuscripts } }
+  /manuscripts/{id}:
+    parameters: [ { $ref: '#/components/parameters/Id' } ]
+    get:
+      summary: Manuscript detail (serialiser chosen by role)
+      x-roles: [author, editor, eic, admin]
+      responses:
+        '200': { description: Role-specific representation, content: { application/json: { schema: { oneOf: [ { $ref: '#/components/schemas/ManuscriptAuthorView' }, { $ref: '#/components/schemas/ManuscriptEditorView' } ] } } } }
+        '404': { $ref: '#/components/responses/Problem' }
+    patch:
+      summary: Update a draft (autosave)
+      x-roles: [author]
+      x-audit: ms.draft.update
+      responses: { '200': { description: Updated draft } }
+  /manuscripts/{id}/submit:
+    parameters: [ { $ref: '#/components/parameters/Id' } ]
+    post:
+      summary: Submit; issues tracking number, queues automated technical checks
+      x-roles: [author]
+      x-audit: state.transition
+      responses: { '200': { description: Submitted; tracking_no assigned }, '422': { $ref: '#/components/responses/Problem' } }
+  /manuscripts/{id}/tracker:
+    parameters: [ { $ref: '#/components/parameters/Id' } ]
+    get:
+      summary: Seven-step tracker with timestamps, owner and due date (no reviewer identities)
+      x-roles: [author, editor, eic]
+      responses: { '200': { description: Tracker, content: { application/json: { schema: { $ref: '#/components/schemas/Tracker' } } } } }
+  /manuscripts/{id}/withdraw:
+    parameters: [ { $ref: '#/components/parameters/Id' } ]
+    post:
+      summary: Withdraw before a final outcome (reason required)
+      x-roles: [author]
+      x-audit: state.transition
+      requestBody: { required: true, content: { application/json: { schema: { type: object, required: [reason], properties: { reason: { type: string, minLength: 3 } } } } } }
+      responses: { '200': { description: Withdrawn } }
+  /manuscripts/{id}/files:
+    parameters: [ { $ref: '#/components/parameters/Id' } ]
+    post:
+      summary: Start a resumable upload; returns a pre-signed URL. Completion triggers AV scan, checksum and (for reviewer copies) metadata stripping
+      x-roles: [author, editor, eic]
+      x-audit: file.upload
+      requestBody: { required: true, content: { application/json: { schema: { type: object, required: [kind, name, size_bytes, sha256], properties: { kind: { type: string }, name: { type: string }, size_bytes: { type: integer }, sha256: { type: string } } } } } }
+      responses: { '201': { description: Upload URL }, '415': { $ref: '#/components/responses/Problem' } }
+  /files/{id}/download-url:
+    parameters: [ { $ref: '#/components/parameters/Id' } ]
+    get:
+      summary: Short-lived signed URL; every call is audited
+      x-roles: [author, reviewer, editor, eic]
+      x-audit: file.download
+      responses: { '200': { description: URL valid for 60 seconds } }
+  /manuscripts/{id}/screening:
+    parameters: [ { $ref: '#/components/parameters/Id' } ]
+    post:
+      summary: Pass editorial screening (human judgement)
+      x-roles: [editor, eic]
+      x-audit: ms.screening
+      responses: { '200': { description: Screening recorded } }
+  /manuscripts/{id}/assign-editor:
+    parameters: [ { $ref: '#/components/parameters/Id' } ]
+    post:
+      summary: Assign handling editor; rejects editors with a declared conflict
+      x-roles: [eic]
+      x-audit: state.transition
+      responses: { '200': { description: Assigned }, '409': { $ref: '#/components/responses/Problem' } }
+  /manuscripts/{id}/reviewer-suggestions:
+    parameters: [ { $ref: '#/components/parameters/Id' } ]
+    get:
+      summary: Advisory reviewer matching (local model; logged in ai_invocations)
+      x-roles: [editor, eic]
+      x-audit: ai.invoke
+      responses: { '200': { description: 'Ranked candidates with matched keywords, conflicts and workload' } }
+  /manuscripts/{id}/invitations:
+    parameters: [ { $ref: '#/components/parameters/Id' } ]
+    post:
+      summary: Invite a reviewer (conflict and workload checks enforced server-side)
+      x-roles: [editor, eic]
+      x-audit: review.invite
+      responses: { '201': { description: Invitation created }, '409': { $ref: '#/components/responses/Problem' } }
+  /reviews/assignments:
+    get:
+      summary: The caller's own review assignments
+      x-roles: [reviewer]
+      responses: { '200': { description: Assignments } }
+  /reviews/invitations/{token}/respond:
+    post:
+      summary: One-click accept/decline via emailed token (decline needs no login)
+      security: []
+      x-roles: [public, reviewer]
+      x-audit: review.accept|review.decline
+      parameters: [ { name: token, in: path, required: true, schema: { type: string } } ]
+      requestBody: { required: true, content: { application/json: { schema: { type: object, required: [accept], properties: { accept: { type: boolean }, reason: { type: string } } } } } }
+      responses: { '204': { description: Recorded } }
+  /reviews/{id}/report:
+    parameters: [ { $ref: '#/components/parameters/Id' } ]
+    post:
+      summary: Submit a review report
+      x-roles: [reviewer]
+      x-audit: review.submit
+      responses: { '201': { description: Submitted }, '409': { $ref: '#/components/responses/Problem' } }
+  /manuscripts/{id}/decision:
+    parameters: [ { $ref: '#/components/parameters/Id' } ]
+    post:
+      summary: Record an editorial decision (humans only; AI can never call this)
+      x-roles: [editor, eic]
+      x-audit: state.transition
+      requestBody: { required: true, content: { application/json: { schema: { type: object, required: [type, letter], properties: { type: { type: string, enum: [accept, minor, major, reject] }, letter: { type: string, minLength: 20 } } } } } }
+      responses: { '200': { description: Decision recorded } }
+  /manuscripts/{id}/revision:
+    parameters: [ { $ref: '#/components/parameters/Id' } ]
+    post:
+      summary: Submit a revision with response to reviewers
+      x-roles: [author]
+      x-audit: state.transition
+      responses: { '200': { description: Revision submitted } }
+  /manuscripts/{id}/deadlines/{item}/extension:
+    parameters: [ { $ref: '#/components/parameters/Id' } ]
+    post:
+      summary: Extend a deadline (reason mandatory, audited)
+      x-roles: [editor, eic]
+      x-audit: deadline.extend
+      parameters: [ { name: item, in: path, required: true, schema: { type: string } } ]
+      responses: { '201': { description: Extension recorded } }
+  /manuscripts/{id}/production/{step}:
+    parameters: [ { $ref: '#/components/parameters/Id' } ]
+    post:
+      summary: Production step (start | proof | schedule)
+      x-roles: [editor, eic, production]
+      x-audit: state.transition
+      parameters: [ { name: step, in: path, required: true, schema: { type: string, enum: [start, proof, schedule] } } ]
+      responses: { '200': { description: Updated } }
+  /manuscripts/{id}/proofs/approve:
+    parameters: [ { $ref: '#/components/parameters/Id' } ]
+    post:
+      summary: Author approves proofs; may trigger automatic scheduling and publication per journal policy
+      x-roles: [author]
+      x-audit: proof.approve
+      responses: { '200': { description: Approved } }
+  /manuscripts/{id}/publish:
+    parameters: [ { $ref: '#/components/parameters/Id' } ]
+    post:
+      summary: Publish into an issue (also invoked by the system under the EiC automation policy)
+      x-roles: [eic, system]
+      x-audit: state.transition
+      responses: { '200': { description: Article created; DOI deposit queued } }
+  /analytics/summary:
+    get:
+      summary: Operational analytics
+      x-roles: [editor, eic, admin]
+      responses: { '200': { description: Aggregates } }
+  /public/stats:
+    get:
+      summary: Public aggregates with small-cell suppression (n<5 suppressed)
+      security: []
+      x-roles: [public]
+      responses: { '200': { description: Stats } }
+  /public/articles:
+    get:
+      summary: Published articles
+      security: []
+      x-roles: [public]
+      responses: { '200': { description: Page of articles } }
+  /admin/settings/deadlines:
+    put:
+      summary: Configure deadlines (EiC)
+      x-roles: [eic, admin]
+      x-audit: settings.deadlines
+      responses: { '200': { description: Saved } }
+  /admin/audit:
+    get:
+      summary: Audit log with chain verification
+      x-roles: [eic, admin]
+      responses: { '200': { description: Entries and chain status } }
+  /admin/break-glass:
+    post:
+      summary: Platform admin requests content access (reason mandatory; EiC notified)
+      x-roles: [admin]
+      x-audit: breakglass.access
+      requestBody: { required: true, content: { application/json: { schema: { type: object, required: [manuscript_id, reason], properties: { manuscript_id: { type: string, format: uuid }, reason: { type: string, minLength: 10 } } } } } }
+      responses: { '200': { description: Time-limited access granted } }
+components:
+  securitySchemes:
+    session: { type: apiKey, in: cookie, name: jeted_session }
+  parameters:
+    Id: { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+  responses:
+    Problem:
+      description: RFC 7807 problem details
+      content: { application/problem+json: { schema: { $ref: '#/components/schemas/Problem' } } }
+  schemas:
+    Problem: { type: object, required: [title, status], properties: { type: { type: string }, title: { type: string }, status: { type: integer }, detail: { type: string } } }
+    RegisterRequest: { type: object, required: [name, email, password, affiliation, accept_terms], properties: { name: { type: string }, email: { type: string, format: email }, password: { type: string, minLength: 12 }, affiliation: { type: string }, orcid: { type: string }, role: { type: string, enum: [author, reviewer] }, keywords: { type: array, items: { type: string } }, accept_terms: { type: boolean } } }
+    Tracker:
+      type: object
+      required: [steps]
+      properties:
+        steps: { type: array, items: { type: object, required: [label, status], properties: { label: { type: string }, status: { type: string, enum: [done, current, pending] }, at: { type: string, format: date-time, nullable: true } } } }
+        next_action: { type: object, nullable: true, properties: { label: { type: string }, owner: { type: string }, due_at: { type: string, format: date-time } } }
+        review_progress: { $ref: '#/components/schemas/AuthorReviewProgress' }
+    AuthorReviewProgress:
+      description: Counts only. By construction this schema has no reviewer identity, name, affiliation or per-reviewer timestamp.
+      type: object
+      properties: { reviewers_confirmed: { type: integer }, invitations_pending: { type: integer }, reports_received: { type: integer }, days_in_review: { type: integer, nullable: true } }
+    ManuscriptAuthorView: { type: object, properties: { id: { type: string, format: uuid }, tracking_no: { type: string, nullable: true }, title: { type: string }, state: { type: string }, review_progress: { $ref: '#/components/schemas/AuthorReviewProgress' } } }
+    ManuscriptEditorView: { type: object, properties: { id: { type: string, format: uuid }, tracking_no: { type: string }, title: { type: string }, state: { type: string }, authors: { type: array, items: { type: object } }, reviews: { type: array, items: { type: object, description: Includes reviewer identity — editors/EiC only } } } }
