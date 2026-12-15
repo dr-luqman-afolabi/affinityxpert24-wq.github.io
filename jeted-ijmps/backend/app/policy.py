@@ -26,6 +26,12 @@ class Policy:
     system_transitions: dict[str, frozenset[str]]
     permissions: dict[str, frozenset[str]]
     mfa_required_roles: frozenset[str]
+    declarations: tuple[str, ...]
+    abstract_min_chars: int
+    keywords_min: int
+    max_file_mb: int
+    allowed_ext: frozenset[str]
+    automation_defaults: dict[str, bool]
     default_deadlines_days: dict[str, int]
     reminder_ladder: tuple[tuple[str, int], ...]
     raw: dict[str, object]
@@ -54,6 +60,12 @@ def load_policy(path: Path | str | None = None) -> Policy:
         system_transitions={f: frozenset(t) for f, t in data["system_transitions"].items()},
         permissions={r: frozenset(p) for r, p in data["permissions"].items()},
         mfa_required_roles=frozenset(data["mfa_required_roles"]),
+        declarations=tuple(d["key"] for d in data["declarations"]),
+        abstract_min_chars=int(data["submission_rules"]["abstract_min_chars"]),
+        keywords_min=int(data["submission_rules"]["keywords_min"]),
+        max_file_mb=int(data["limits"]["max_file_mb"]),
+        allowed_ext=frozenset(data["limits"]["allowed_ext"]),
+        automation_defaults={k: bool(v) for k, v in data["automation_defaults"].items()},
         default_deadlines_days=dict(data["default_deadlines_days"]),
         reminder_ladder=tuple((x["step"], int(x["offset_days"])) for x in data["reminder_ladder"]),
         raw=data,

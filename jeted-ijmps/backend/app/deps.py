@@ -178,6 +178,18 @@ def require(permission: str) -> Callable[..., Ctx]:
     return dep
 
 
+def require_any(*permissions: str) -> Callable[..., Ctx]:
+    """RBAC gate that passes if ANY of the user's roles holds ANY of the permissions (object-level checks still follow)."""
+    base = require_session()
+
+    def dep(ctx: Ctx = Depends(base), policy: Policy = Depends(get_policy_dep)) -> Ctx:
+        if not any(policy.can(role, perm) for role in ctx.roles for perm in permissions):
+            raise Problem(403, "forbidden", "You do not have permission for this action.")
+        return ctx
+
+    return dep
+
+
 # ---------------- brute-force throttling (PostgreSQL-backed; shared by every API worker) ----------------
 def throttle_locked(conn: Connection, keys: list[str]) -> int | None:
     """Seconds until the earliest unlock if ANY key is currently locked, else None."""

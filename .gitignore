@@ -13,3 +13,4 @@ jeted-ijmps/backend/.ruff_cache/
 jeted-ijmps/backend/.env
 .mypy_cache/
 .ruff_cache/
+jeted-ijmps/backend/var/

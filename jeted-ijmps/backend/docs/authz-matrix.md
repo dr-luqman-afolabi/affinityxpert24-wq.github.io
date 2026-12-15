@@ -23,14 +23,17 @@ A blank cell means **denied** (deny by default). Roles marked † are planned an
 | POST | `/auth/register` |  |  |  |  |  |  |  | ✔ |  |  | yes |
 | POST | `/auth/verify-email` |  |  |  |  |  |  |  | ✔ |  |  | yes |
 | GET | `/files/{id}/download-url` |  | ✔ | ✔ | ✔ |  |  |  |  | ✔ |  | yes |
-| GET | `/manuscripts` | ✔ | ✔ | ✔ | ✔ |  |  |  |  |  |  | read |
-| POST | `/manuscripts` |  | ✔ | ✔ | ✔ |  |  |  |  |  |  | yes |
-| GET | `/manuscripts/{id}` | ✔ | ✔ | ✔ | ✔ |  |  |  |  |  |  | read |
+| GET | `/manuscripts` | ✔ | ✔ | ✔ | ✔ | ✔ | ✔ |  |  |  |  | read |
+| POST | `/manuscripts` |  | ✔ |  |  |  |  |  |  |  |  | yes |
+| GET | `/manuscripts/{id}` | ✔ | ✔ | ✔ | ✔ | ✔ | ✔ |  |  |  |  | read |
 | PATCH | `/manuscripts/{id}` |  | ✔ |  |  |  |  |  |  |  |  | yes |
 | POST | `/manuscripts/{id}/assign-editor` |  |  |  | ✔ |  |  |  |  |  |  | yes |
+| PUT | `/manuscripts/{id}/authors` |  | ✔ |  |  |  |  |  |  |  |  | yes |
 | POST | `/manuscripts/{id}/deadlines/{item}/extension` |  |  | ✔ | ✔ |  |  |  |  |  |  | yes |
 | POST | `/manuscripts/{id}/decision` |  |  | ✔ | ✔ |  |  |  |  |  |  | yes |
-| POST | `/manuscripts/{id}/files` |  | ✔ | ✔ | ✔ |  |  |  |  |  |  | yes |
+| PUT | `/manuscripts/{id}/declarations` |  | ✔ |  |  |  |  |  |  |  |  | yes |
+| POST | `/manuscripts/{id}/files` |  | ✔ |  |  |  |  |  |  |  |  | yes |
+| GET | `/manuscripts/{id}/files/{file_id}/download` |  | ✔ | ✔ | ✔ | ✔ | ✔ |  |  |  |  | yes |
 | POST | `/manuscripts/{id}/invitations` |  |  | ✔ | ✔ |  |  |  |  |  |  | yes |
 | POST | `/manuscripts/{id}/production/{step}` |  |  | ✔ | ✔ |  |  | ✔ |  |  |  | yes |
 | POST | `/manuscripts/{id}/proofs/approve` |  | ✔ |  |  |  |  |  |  |  |  | yes |

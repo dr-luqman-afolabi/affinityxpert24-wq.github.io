@@ -266,6 +266,7 @@
     ],
     "office": [
       "queue.view",
+      "queue.view.all",
       "screen",
       "message"
     ],
@@ -285,6 +286,40 @@
     "production",
     "integrity"
   ],
+  "declarations": [
+    {
+      "key": "originality",
+      "text": "The work is original, not under consideration elsewhere, and not previously published."
+    },
+    {
+      "key": "ethics",
+      "text": "Ethical approval was obtained where required (or is not applicable)."
+    },
+    {
+      "key": "coi",
+      "text": "All conflicts of interest are declared (or there are none)."
+    },
+    {
+      "key": "funding",
+      "text": "All funding sources are declared (or there are none)."
+    },
+    {
+      "key": "data",
+      "text": "A data availability statement is included in the manuscript."
+    },
+    {
+      "key": "ai",
+      "text": "Any use of AI tools in preparing the work is disclosed in the manuscript."
+    },
+    {
+      "key": "consent",
+      "text": "All authors have consented to this submission."
+    }
+  ],
+  "submission_rules": {
+    "abstract_min_chars": 50,
+    "keywords_min": 3
+  },
   "default_deadlines_days": {
     "screening": 3,
     "assign": 2,

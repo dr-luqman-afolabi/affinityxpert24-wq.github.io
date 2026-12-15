@@ -31,6 +31,19 @@ class Settings(BaseSettings):
     cookie_secure: bool = True
     email_token_hours: int = 24
 
+    # file storage and malware scanning (fail closed: an unscanned file is never served or shown to reviewers)
+    storage_backend: str = "local"  # local | s3
+    storage_root: str = "./var/storage"  # local backend only
+    s3_bucket: str = ""
+    s3_endpoint: str = ""  # e.g. a MinIO URL; empty = AWS
+    s3_region: str = "us-east-1"
+    scanner: str = "clamd"  # clamd | dev-eicar (dev/test only: detects only the EICAR test string)
+    clamd_host: str = "127.0.0.1"
+    clamd_port: int = 3310
+    clamd_timeout_seconds: int = 60
+    # PDFs and DOCX are read into memory for anonymisation; refuse absurd inputs first
+    max_zip_uncompressed_mb: int = 500
+
     # ORCID OAuth (unset => feature reports 503, never silently "verifies")
     orcid_client_id: str = ""
     orcid_client_secret: str = ""
@@ -51,6 +64,10 @@ class Settings(BaseSettings):
                 raise ValueError("JETED_SECRET_KEY must be set to a random value of at least 32 characters")
             if self.mfa_key == DEV_MFA_KEY or len(base64.b64decode(self.mfa_key)) != 32:
                 raise ValueError("JETED_MFA_KEY must be a base64-encoded random 32-byte key")
+            if self.scanner == "dev-eicar":
+                raise ValueError(
+                    "JETED_SCANNER=dev-eicar detects only the EICAR test string; use clamd in staging/production"
+                )
             if not self.cookie_secure:
                 raise ValueError("JETED_COOKIE_SECURE cannot be disabled in staging/production")
         return self

@@ -10,7 +10,7 @@ const J = ctx.window.JETED, seed = J.seed();
 // Roles that exist in the PRD/DB enum but not in the prototype. Deliberately least-privilege; none may decide, publish or see identities.
 // PROPOSED: the University must confirm these (PRD §17). Everything else is generated from the prototype.
 const BACKEND_ROLES = {
-  office: ['queue.view', 'screen', 'message'],
+  office: ['queue.view', 'queue.view.all', 'screen', 'message'],
   production: ['production'],
   integrity: ['queue.view', 'audit.view']
 };
@@ -25,6 +25,9 @@ const out = {
   withdrawable_from: J.WITHDRAWABLE,
   permissions: Object.assign({}, J.PERMS, BACKEND_ROLES),
   mfa_required_roles: MFA_REQUIRED_ROLES,
+  declarations: J.DECLS.map(([key, text]) => ({ key, text })),
+  // Mirrors J.validateSubmission in the prototype (the numbers are literals there, so keep them in step by hand).
+  submission_rules: { abstract_min_chars: 50, keywords_min: 3 },
   default_deadlines_days: seed.settings.deadlines,
   reminder_ladder: J.LADDER.map(([step, offset_days]) => ({ step, offset_days })),
   review_mode_default: seed.settings.reviewMode,

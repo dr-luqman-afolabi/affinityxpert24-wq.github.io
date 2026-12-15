@@ -16,6 +16,9 @@ from app.db import make_engine
 from app.policy import Policy, get_policy
 from app.routers import admin as admin_router
 from app.routers import auth as auth_router
+from app.routers import manuscripts as manuscripts_router
+from app.scan import Scanner, make_scanner
+from app.storage import Storage, make_storage
 
 SECURITY_HEADERS = {
     "X-Content-Type-Options": "nosniff",
@@ -26,7 +29,12 @@ SECURITY_HEADERS = {
 }
 
 
-def create_app(settings: Settings | None = None, policy: Policy | None = None) -> FastAPI:
+def create_app(
+    settings: Settings | None = None,
+    policy: Policy | None = None,
+    storage: Storage | None = None,
+    scanner: Scanner | None = None,
+) -> FastAPI:
     settings = settings or get_settings()
     policy = policy or get_policy()
     app = FastAPI(
@@ -38,9 +46,12 @@ def create_app(settings: Settings | None = None, policy: Policy | None = None) -
     )
     engine = make_engine(settings)
     app.state.engine, app.state.settings, app.state.policy = engine, settings, policy
+    app.state.storage = storage or make_storage(settings)
+    app.state.scanner = scanner or make_scanner(settings)
     errors.install(app)
     app.include_router(auth_router.router, prefix="/api/v1")
     app.include_router(admin_router.router, prefix="/api/v1")
+    app.include_router(manuscripts_router.router, prefix="/api/v1")
 
     @app.middleware("http")
     async def baseline(request: Request, call_next: Callable[[Request], Awaitable[Response]]) -> Response:

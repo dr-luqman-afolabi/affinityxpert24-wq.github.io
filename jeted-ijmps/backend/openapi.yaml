@@ -119,23 +119,26 @@ paths:
       responses: { '200': { description: Updated }, '403': { $ref: '#/components/responses/Problem' }, '404': { $ref: '#/components/responses/Problem' } }
   /manuscripts:
     post:
-      summary: Create a draft submission
-      x-roles: [author, editor, eic]
+      summary: Create a draft submission (author only)
+      x-roles: [author]
       x-audit: ms.draft.create
       responses: { '201': { description: Draft, content: { application/json: { schema: { $ref: '#/components/schemas/ManuscriptAuthorView' } } } } }
     get:
       summary: List manuscripts visible to the caller (role-scoped)
-      x-roles: [author, editor, eic, admin]
+      description: |
+        Author: own manuscripts. Editor: only those assigned to them. EiC and office: every non-draft manuscript of the journal.
+        Admin: process metadata only (no title, abstract, authors or files). Integrity: assigned manuscripts only. Drafts are never listed to anyone but their author.
+      x-roles: [author, editor, eic, office, integrity, admin]
       parameters:
         - { name: state, in: query, schema: { type: string } }
-        - { name: overdue, in: query, schema: { type: boolean } }
-        - { name: cursor, in: query, schema: { type: string } }
+        - { name: limit, in: query, schema: { type: integer, minimum: 1, maximum: 100, default: 50 } }
+        - { name: offset, in: query, schema: { type: integer, minimum: 0, default: 0 } }
       responses: { '200': { description: Page of manuscripts } }
   /manuscripts/{id}:
     parameters: [ { $ref: '#/components/parameters/Id' } ]
     get:
-      summary: Manuscript detail (serialiser chosen by role)
-      x-roles: [author, editor, eic, admin]
+      summary: Manuscript detail (serialiser chosen by role; a manuscript the caller may not see answers 404, never 403)
+      x-roles: [author, editor, eic, office, integrity, admin]
       responses:
         '200': { description: Role-specific representation, content: { application/json: { schema: { oneOf: [ { $ref: '#/components/schemas/ManuscriptAuthorView' }, { $ref: '#/components/schemas/ManuscriptEditorView' } ] } } } }
         '404': { $ref: '#/components/responses/Problem' }
@@ -144,6 +147,22 @@ paths:
       x-roles: [author]
       x-audit: ms.draft.update
       responses: { '200': { description: Updated draft } }
+  /manuscripts/{id}/authors:
+    parameters: [ { $ref: '#/components/parameters/Id' } ]
+    put:
+      summary: Replace the author list of a draft (max 50; ORCID checksum-validated; at most one corresponding author)
+      x-roles: [author]
+      x-audit: ms.draft.authors
+      requestBody: { required: true, content: { application/json: { schema: { type: object, required: [authors], properties: { authors: { type: array, maxItems: 50, items: { type: object, required: [name], properties: { name: { type: string }, affiliation: { type: string }, email: { type: string, format: email }, orcid: { type: string }, corresponding: { type: boolean }, credit_roles: { type: array, items: { type: string } } } } } } } } } }
+      responses: { '200': { description: Saved }, '404': { $ref: '#/components/responses/Problem' }, '409': { $ref: '#/components/responses/Problem' }, '422': { $ref: '#/components/responses/Problem' } }
+  /manuscripts/{id}/declarations:
+    parameters: [ { $ref: '#/components/parameters/Id' } ]
+    put:
+      summary: Record declarations on a draft (each change is a new versioned row)
+      x-roles: [author]
+      x-audit: ms.draft.declarations
+      requestBody: { required: true, content: { application/json: { schema: { type: object, required: [accepted], properties: { accepted: { type: object, additionalProperties: { type: boolean } } } } } } }
+      responses: { '200': { description: Saved }, '404': { $ref: '#/components/responses/Problem' }, '422': { $ref: '#/components/responses/Problem' } }
   /manuscripts/{id}/submit:
     parameters: [ { $ref: '#/components/parameters/Id' } ]
     post:
@@ -168,11 +187,31 @@ paths:
   /manuscripts/{id}/files:
     parameters: [ { $ref: '#/components/parameters/Id' } ]
     post:
-      summary: Start a resumable upload; returns a pre-signed URL. Completion triggers AV scan, checksum and (for reviewer copies) metadata stripping
-      x-roles: [author, editor, eic]
+      summary: Upload a file (raw request body). Content-checked, virus-scanned and, for a manuscript, anonymised before anyone else can see it
+      description: |
+        Send the file bytes as the request body (`Content-Type: application/octet-stream`); `kind` and `filename` are query parameters.
+        Authorisation is checked before the body is read; the size limit is enforced while streaming. A file is usable only when its scan status is `clean`;
+        if the scanner is unavailable the file stays `pending` (fail closed) and a draft cannot be submitted until it is scanned.
+        An infected file is deleted and answers 422 `file_infected`. Resumable / pre-signed direct-to-storage upload is NOT implemented (planned, B8).
+      x-roles: [author]
       x-audit: file.upload
-      requestBody: { required: true, content: { application/json: { schema: { type: object, required: [kind, name, size_bytes, sha256], properties: { kind: { type: string }, name: { type: string }, size_bytes: { type: integer }, sha256: { type: string } } } } } }
-      responses: { '201': { description: Upload URL }, '415': { $ref: '#/components/responses/Problem' } }
+      parameters:
+        - { name: kind, in: query, required: true, schema: { type: string, enum: [manuscript, titlepage, cover, dataset, supplementary, response] } }
+        - { name: filename, in: query, required: true, schema: { type: string, maxLength: 255 } }
+      requestBody: { required: true, content: { application/octet-stream: { schema: { type: string, format: binary } } } }
+      responses: { '201': { description: Stored; includes scan status }, '413': { $ref: '#/components/responses/Problem' }, '422': { $ref: '#/components/responses/Problem' } }
+  /manuscripts/{id}/files/{file_id}/download:
+    parameters:
+      - { $ref: '#/components/parameters/Id' }
+      - { name: file_id, in: path, required: true, schema: { type: string, format: uuid } }
+    get:
+      summary: Download a clean file as an attachment (audited)
+      description: |
+        Author: every kind. Editor / EiC (identity.author): every kind. Office / integrity: only the anonymised reviewer copy. Admin: never.
+        Files that are not `clean` answer 404.
+      x-roles: [author, editor, eic, office, integrity]
+      x-audit: file.download
+      responses: { '200': { description: 'File bytes (application/octet-stream, as an attachment)' }, '404': { $ref: '#/components/responses/Problem' } }
   /files/{id}/download-url:
     parameters: [ { $ref: '#/components/parameters/Id' } ]
     get:

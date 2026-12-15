@@ -29,7 +29,7 @@ services:
     ports: ["127.0.0.1:9000:9000", "127.0.0.1:9001:9001"]
     volumes: ["miniodata:/data"]
 
-  clamav:                      # malware scanning for uploads (used from B3)
+  clamav:                      # malware scanning for uploads (B2). Raise StreamMaxLength to >= 100M in clamd.conf before large uploads
     image: clamav/clamav:stable
     ports: ["127.0.0.1:3310:3310"]
 
@@ -53,6 +53,10 @@ services:
     environment:
       JETED_ENV: dev
       JETED_DATABASE_URL: postgresql+psycopg://jeted_app:${JETED_APP_DB_PASSWORD}@postgres:5432/jeted
+      JETED_SCANNER: clamd
+      JETED_CLAMD_HOST: clamav
+      JETED_STORAGE_ROOT: /data/objects
+    volumes: ["objects:/data/objects"]
     ports: ["127.0.0.1:8000:8000"]
     depends_on:
       migrate: {condition: service_completed_successfully}
@@ -60,3 +64,4 @@ services:
 volumes:
   pgdata:
   miniodata:
+  objects:
