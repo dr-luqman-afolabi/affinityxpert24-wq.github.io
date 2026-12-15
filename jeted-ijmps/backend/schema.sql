@@ -237,8 +237,19 @@ BEGIN
   SELECT seq, hash INTO last_seq, last_hash FROM audit_events ORDER BY seq DESC LIMIT 1;
   NEW.seq := COALESCE(last_seq, 0) + 1;
   NEW.prev_hash := COALESCE(last_hash, repeat('0', 64));
-  NEW.hash := encode(digest(NEW.prev_hash || NEW.seq::text || NEW.at::text || COALESCE(NEW.actor_id::text,'') || NEW.actor_role || NEW.action || NEW.entity || NEW.detail::text, 'sha256'), 'hex');
+  NEW.hash := encode(digest(NEW.prev_hash || NEW.seq::text || (extract(epoch from NEW.at))::text || COALESCE(NEW.actor_id::text,'') || NEW.actor_role || NEW.action || NEW.entity || NEW.detail::text, 'sha256'), 'hex');
   RETURN NEW;
+END $$;
+-- Returns NULL when the chain is intact, else the first sequence number that fails verification.
+CREATE FUNCTION verify_audit_chain() RETURNS bigint LANGUAGE plpgsql STABLE AS $$
+DECLARE r audit_events; expected_prev char(64) := repeat('0', 64); expected_seq bigint := 1;
+BEGIN
+  FOR r IN SELECT * FROM audit_events ORDER BY seq LOOP
+    IF r.seq <> expected_seq OR r.prev_hash <> expected_prev OR r.hash <> encode(digest(r.prev_hash || r.seq::text || (extract(epoch from r.at))::text || COALESCE(r.actor_id::text,'') || r.actor_role || r.action || r.entity || r.detail::text, 'sha256'), 'hex')
+    THEN RETURN r.seq; END IF;
+    expected_prev := r.hash; expected_seq := r.seq + 1;
+  END LOOP;
+  RETURN NULL;
 END $$;
 CREATE TRIGGER audit_chain_ins BEFORE INSERT ON audit_events FOR EACH ROW EXECUTE FUNCTION audit_chain();
 CREATE FUNCTION forbid_mutation() RETURNS trigger LANGUAGE plpgsql AS $$
@@ -258,6 +269,16 @@ CREATE TRIGGER files_guard BEFORE UPDATE OR DELETE ON manuscript_files FOR EACH 
 CREATE FUNCTION tracking_immutable() RETURNS trigger LANGUAGE plpgsql AS $$
 BEGIN IF OLD.tracking_no IS NOT NULL AND NEW.tracking_no IS DISTINCT FROM OLD.tracking_no THEN RAISE EXCEPTION 'tracking_no is immutable'; END IF; RETURN NEW; END $$;
 CREATE TRIGGER tracking_guard BEFORE UPDATE ON manuscripts FOR EACH ROW EXECUTE FUNCTION tracking_immutable();
+
+-- Race-safe, gap-free-per-year tracking numbers: JETED-2027-00001. Call inside the submit transaction.
+CREATE FUNCTION next_tracking_no(p_journal uuid, p_year int) RETURNS text LANGUAGE plpgsql AS $$
+DECLARE n int; c text;
+BEGIN
+  INSERT INTO tracking_sequences AS t (journal_id, year, last_value) VALUES (p_journal, p_year, 1)
+  ON CONFLICT (journal_id, year) DO UPDATE SET last_value = t.last_value + 1 RETURNING t.last_value INTO n;
+  SELECT code INTO STRICT c FROM journals WHERE id = p_journal;
+  RETURN c || '-' || p_year || '-' || lpad(n::text, 5, '0');
+END $$;
 
 -- ---------- identity firewall at the data layer ----------
 -- Authors query ONLY this view for review progress: counts, never identities or per-reviewer timestamps.

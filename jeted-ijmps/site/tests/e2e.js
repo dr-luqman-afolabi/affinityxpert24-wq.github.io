@@ -8,8 +8,11 @@ const mime = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css
 const srv = http.createServer((q, r) => { let f = path.join(root, q.url.split('?')[0] === '/' ? 'index.html' : q.url.split('?')[0]); if (!f.startsWith(root) || !fs.existsSync(f)) { r.writeHead(404); return r.end(); } r.writeHead(200, { 'content-type': mime[path.extname(f)] || 'application/octet-stream' }); r.end(fs.readFileSync(f)); });
 const ok = (c, m) => { if (c) { passes++; console.log('  ✓', m); } else { fails++; console.log('  ✗ FAIL:', m); } };
 (async () => {
-  await new Promise(r => srv.listen(0, r)); const url = 'http://127.0.0.1:' + srv.address().port + '/';
-  const b = await chromium.launch(); const ctx = await b.newContext(); const pg = await ctx.newPage();
+  // BASE_URL=https://host/ runs the same checks against a DEPLOYED server (e.g. behind nginx/Apache) and also verifies its response headers.
+  const external = !!process.env.BASE_URL; if (!external) await new Promise(r => srv.listen(0, r));
+  const url = external ? process.env.BASE_URL.replace(/\/?$/, '/') : 'http://127.0.0.1:' + srv.address().port + '/';
+  const b = await chromium.launch(); const ctx = await b.newContext({ ignoreHTTPSErrors: true }); const pg = await ctx.newPage();
+  const origins = new Set(); pg.on('request', r => { try { origins.add(new URL(r.url()).origin); } catch (e) { /* data: urls */ } });
   const errs = []; pg.on('pageerror', e => errs.push(e.message)); pg.on('console', m => { if (m.type() === 'error') errs.push(m.text()); });
   pg.on('dialog', d => d.accept(d.type() === 'prompt' ? (d.message().startsWith('Extend') ? '7' : 'Test reason') : undefined));
   const go = async h => { await pg.goto(url + h); await pg.waitForSelector('#main h1, #main .hero'); };
@@ -17,6 +20,24 @@ const ok = (c, m) => { if (c) { passes++; console.log('  ✓', m); } else { fail
   const click = t => pg.click(t); const text = () => pg.innerText('#main');
   const J = f => pg.evaluate(f);
 
+  if (external) {
+    console.log('Deployment checks (' + url + ')');
+    const r = await ctx.request.get(url), h = r.headers();
+    ok(r.status() === 200, 'home page returns 200');
+    ok(/default-src 'self'/.test(h['content-security-policy'] || '') && /frame-ancestors 'none'/.test(h['content-security-policy'] || ''), 'Content-Security-Policy header present (with frame-ancestors)');
+    ok(h['x-content-type-options'] === 'nosniff', 'X-Content-Type-Options: nosniff');
+    ok(h['x-frame-options'] === 'DENY', 'X-Frame-Options: DENY');
+    ok(/max-age=\d+/.test(h['strict-transport-security'] || '') || !url.startsWith('https'), 'Strict-Transport-Security over HTTPS');
+    ok(!!h['referrer-policy'], 'Referrer-Policy present');
+    ok(/no-cache|max-age=0|no-store/.test(h['cache-control'] || ''), 'index.html is revalidated (Cache-Control: ' + h['cache-control'] + ')');
+    const js = await ctx.request.get(url + 'js/app.js'); ok(/javascript/.test(js.headers()['content-type'] || ''), 'JavaScript served with a JavaScript MIME type (' + js.headers()['content-type'] + ')');
+    const svg = await ctx.request.get(url + 'favicon.svg'); ok(/svg/.test(svg.headers()['content-type'] || ''), 'SVG served with image/svg+xml');
+    const ht = await ctx.request.get(url + '.htaccess'); ok(ht.status() !== 200, '.htaccess is not downloadable (status ' + ht.status() + ')');
+    const wc = await ctx.request.get(url + 'web.config'); ok(wc.status() !== 200, 'web.config is not downloadable (status ' + wc.status() + ')');
+    const nf = await ctx.request.get(url + 'no-such-page.html'); ok(nf.status() === 404, 'unknown path returns 404');
+    const rb = await ctx.request.get(url + 'robots.txt'); ok(/Disallow: \//.test(await rb.text()), 'robots.txt keeps search engines out of the prototype');
+    const dir = await ctx.request.get(url + 'js/'); ok(dir.status() !== 200 || !/Index of/.test(await dir.text()), 'directory listing is disabled');
+  }
   console.log('Public portal');
   await go(''); ok((await text()).includes('Journal of Enterprise, Technology and Economic Development'), 'home renders journal name');
   ok((await text()).includes('Prototype with sample data'), 'sample-data banner shown');
@@ -101,5 +122,6 @@ const ok = (c, m) => { if (c) { passes++; console.log('  ✓', m); } else { fail
   await as('a1'); const xss = await J(() => { const m = JETED.newDraft(); m.title = '<img src=x onerror=window.__x=1>'; JETED.save(); return m.id; }); await pg.reload(); await pg.waitForSelector('#main h1'); await pg.waitForTimeout(300); const dh = await pg.innerHTML('#main'); ok(dh.includes('&lt;img src=x onerror') && !(await J(() => window.__x)) && (await pg.$$('#main img')).length === 0, 'user-supplied HTML is escaped (XSS)');
   ok(errs.filter(e => !/favicon/.test(e)).length === 0, 'no console or page errors' + (errs.length ? ': ' + errs.slice(0, 3).join(' | ') : ''));
 
+  const own = new URL(url).origin; const foreign = [...origins].filter(o => o !== own); ok(foreign.length === 0, 'site makes NO requests to other hosts (no CDN/fonts/analytics)' + (foreign.length ? ': ' + foreign.join(', ') : ''));
   await b.close(); srv.close(); console.log(`\n${passes} passed, ${fails} failed`); process.exit(fails ? 1 : 0);
 })().catch(e => { console.error('TEST CRASH:', e.message); srv.close(); process.exit(2); });

@@ -1,0 +1,4 @@
+# PROTOTYPE: contains only fictional sample data. Keep search engines out until go-live.
+# At go-live: replace this file with "User-agent: *" + "Allow: /" and remove the <meta name="robots"> tag in index.html.
+User-agent: *
+Disallow: /

@@ -13,6 +13,7 @@ const out = {
   states: Object.keys(J.STATE_LABEL),
   terminal_states: J.TERMINAL,
   transitions: Object.fromEntries(Object.entries(J.TRANS).map(([from, to]) => [from, to])),
+  system_transitions: J.SYSTEM_TRANSITIONS,
   withdrawable_from: J.WITHDRAWABLE,
   permissions: J.PERMS,
   default_deadlines_days: seed.settings.deadlines,

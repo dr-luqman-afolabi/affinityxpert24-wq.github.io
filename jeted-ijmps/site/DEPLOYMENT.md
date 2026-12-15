@@ -1,3 +1,10 @@
+# Deploying the JETED site
+
+> **For University of Kigali DIT: use the hand-over package and `../deploy/README-FOR-DIT.md`.**
+> Build it with `deploy/build-package.sh` (or take the ready-made zip in `../release/`). The package contains the web root, server configs for Nginx/Apache/IIS, a checksum list and a step-by-step guide. It has been tested behind real Nginx and Apache over HTTPS.
+
+The notes below are the earlier, shorter overview and remain valid.
+
 # Deploying the JETED site — where to send the folder
 
 **What to send:** the whole `jeted-ijmps/site/` folder. It is a plain static site: open `index.html`, no build step, no server code, no external CDN or fonts (works on a campus network and on slow connections).

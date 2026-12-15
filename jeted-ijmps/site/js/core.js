@@ -119,6 +119,9 @@
   const WITHDRAWABLE = ['SUBMITTED', 'TECHNICAL_CHECK', 'EDITORIAL_SCREENING', 'EDITOR_ASSIGNED', 'REVIEWERS_INVITED', 'IN_REVIEW', 'DECISION_PENDING', 'MINOR_REVISION', 'MAJOR_REVISION', 'REVISION_SUBMITTED'];
   WITHDRAWABLE.forEach(s => (TRANS[s] = Object.assign({}, TRANS[s], { WITHDRAWN: ['author'] })));
   J.TRANS = TRANS;
+  /* The automation (system) actor may ONLY perform these transitions. It can never decide, reject, withdraw or publish outside policy. */
+  const SYSTEM = { SUBMITTED: ['TECHNICAL_CHECK'], TECHNICAL_CHECK: ['EDITORIAL_SCREENING'], REVIEWERS_INVITED: ['IN_REVIEW'], IN_REVIEW: ['DECISION_PENDING'], ACCEPTED: ['IN_PRODUCTION'], PROOFING: ['SCHEDULED'], SCHEDULED: ['PUBLISHED'] };
+  J.SYSTEM_TRANSITIONS = SYSTEM;
   J.STATE_LABEL = {
     DRAFT: 'Draft', SUBMITTED: 'Submitted', TECHNICAL_CHECK: 'Technical check', EDITORIAL_SCREENING: 'Editorial screening',
     EDITOR_ASSIGNED: 'Editor assigned', REVIEWERS_INVITED: 'Reviewers invited', IN_REVIEW: 'Under review', DECISION_PENDING: 'Decision pending',
@@ -133,6 +136,7 @@
   J.transition = function (ms, to, note) {
     const a = J.actor(), allowed = (TRANS[ms.state] || {})[to];
     if (!allowed) throw new Error('Illegal transition ' + ms.state + ' → ' + to);
+    if (a.role === 'system' && !(SYSTEM[ms.state] || []).includes(to)) throw new Error('Automation is not permitted to move a manuscript from ' + J.STATE_LABEL[ms.state] + ' to ' + J.STATE_LABEL[to] + '.');
     if (a.role !== 'system' && !allowed.includes(a.role)) throw new Error('Role "' + a.role + '" may not move a manuscript from ' + J.STATE_LABEL[ms.state] + ' to ' + J.STATE_LABEL[to] + '.');
     const from = ms.state, at = J.now();
     ms.state = to; ms.stateAt = at;

@@ -234,7 +234,7 @@ Team (planning assumption): 1 tech lead/backend, 1 backend, 1 frontend, 0.5 DevO
 | File | What it is | How it is checked |
 |---|---|---|
 | `policy.json` | States, transitions, RBAC, deadlines, reminder ladder, limits — **generated from the prototype** | `node backend/tools/export_policy.js --check` (fails if it drifts from `site/js/core.js`) |
-| `schema.sql` | PostgreSQL 16 DDL: 30+ tables, enums, append-only audit chain, immutability triggers, identity-firewall view, tenant RLS | Parsed by PostgreSQL's own parser (50 statements OK); state enum cross-checked with `policy.json`. **Not yet executed against a running database** — first task of B0 |
+| `schema.sql` | PostgreSQL 16 DDL: 26 tables, enums, append-only audit chain, immutability triggers, identity-firewall view, tenant RLS | Parsed by PostgreSQL's own parser (50 statements OK); state enum cross-checked with `policy.json`. **Not yet executed against a running database** — first task of B0 |
 | `openapi.yaml` | 31 paths / 33 operations, role-annotated (`x-roles`), audit-annotated (`x-audit`), role-filtered schemas | Validated as OpenAPI 3.0.3; every `x-roles` role exists in `policy.json` except new backend-only role `production` (added in B1) |
 
 ## 14. Recommended next step

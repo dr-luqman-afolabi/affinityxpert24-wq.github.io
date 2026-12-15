@@ -170,6 +170,29 @@
       ]
     }
   },
+  "system_transitions": {
+    "SUBMITTED": [
+      "TECHNICAL_CHECK"
+    ],
+    "TECHNICAL_CHECK": [
+      "EDITORIAL_SCREENING"
+    ],
+    "REVIEWERS_INVITED": [
+      "IN_REVIEW"
+    ],
+    "IN_REVIEW": [
+      "DECISION_PENDING"
+    ],
+    "ACCEPTED": [
+      "IN_PRODUCTION"
+    ],
+    "PROOFING": [
+      "SCHEDULED"
+    ],
+    "SCHEDULED": [
+      "PUBLISHED"
+    ]
+  },
   "withdrawable_from": [
     "SUBMITTED",
     "TECHNICAL_CHECK",
