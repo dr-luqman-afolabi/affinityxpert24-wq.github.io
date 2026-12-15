@@ -5,3 +5,11 @@ __pycache__/
 sefa_airs/sefa.db
 sefa_airs/.session_secret
 sefa_airs/settings.env
+
+# JETED backend
+jeted-ijmps/backend/*.egg-info/
+jeted-ijmps/backend/.mypy_cache/
+jeted-ijmps/backend/.ruff_cache/
+jeted-ijmps/backend/.env
+.mypy_cache/
+.ruff_cache/

@@ -1,0 +1,62 @@
+# Local development stack. NOT a production deployment. UNVERIFIED in the authoring sandbox (no Docker daemon):
+# `docker compose config` was used to validate syntax only. All ports bind to localhost.
+name: jeted-dev
+services:
+  postgres:
+    image: postgres:16
+    environment:
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?copy .env.example to .env}
+      POSTGRES_DB: jeted
+    ports: ["127.0.0.1:5432:5432"]
+    volumes: ["pgdata:/var/lib/postgresql/data"]
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres -d jeted"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+
+  redis:
+    image: redis:7-alpine
+    ports: ["127.0.0.1:6379:6379"]
+
+  minio:                       # S3-compatible private object storage (manuscript files)
+    image: minio/minio
+    command: server /data --console-address ":9001"
+    environment:
+      MINIO_ROOT_USER: jeted
+      MINIO_ROOT_PASSWORD: ${MINIO_ROOT_PASSWORD:?copy .env.example to .env}
+    ports: ["127.0.0.1:9000:9000", "127.0.0.1:9001:9001"]
+    volumes: ["miniodata:/data"]
+
+  clamav:                      # malware scanning for uploads (used from B3)
+    image: clamav/clamav:stable
+    ports: ["127.0.0.1:3310:3310"]
+
+  mailpit:                     # catches all outgoing mail in dev; web UI on :8025
+    image: axllent/mailpit
+    ports: ["127.0.0.1:1025:1025", "127.0.0.1:8025:8025"]
+
+  migrate:                     # runs migrations as the owner, then enables dev login for jeted_app
+    build: .
+    environment:
+      JETED_ENV: dev
+      JETED_MIGRATION_URL: postgresql+psycopg://postgres:${POSTGRES_PASSWORD}@postgres:5432/jeted
+      JETED_BOOTSTRAP_ADMIN_URL: postgresql://postgres:${POSTGRES_PASSWORD}@postgres:5432/jeted
+      JETED_APP_DB_PASSWORD: ${JETED_APP_DB_PASSWORD:?copy .env.example to .env}
+    command: ["sh", "-c", "alembic upgrade head && python tools/dev_bootstrap.py"]
+    depends_on:
+      postgres: {condition: service_healthy}
+
+  api:
+    build: .
+    environment:
+      JETED_ENV: dev
+      JETED_DATABASE_URL: postgresql+psycopg://jeted_app:${JETED_APP_DB_PASSWORD}@postgres:5432/jeted
+    ports: ["127.0.0.1:8000:8000"]
+    depends_on:
+      migrate: {condition: service_completed_successfully}
+
+volumes:
+  pgdata:
+  miniodata:

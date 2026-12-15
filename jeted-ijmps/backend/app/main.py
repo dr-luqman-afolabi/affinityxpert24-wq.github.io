@@ -1,0 +1,76 @@
+"""FastAPI application factory (B0: health, readiness, public metadata, security baseline)."""
+
+from __future__ import annotations
+
+import uuid
+from collections.abc import Awaitable, Callable
+
+from fastapi import FastAPI, Request, Response
+from fastapi.responses import JSONResponse
+from sqlalchemy import text
+from sqlalchemy.exc import SQLAlchemyError
+
+from app.config import Settings, get_settings
+from app.db import make_engine
+from app.policy import Policy, get_policy
+
+SECURITY_HEADERS = {
+    "X-Content-Type-Options": "nosniff",
+    "X-Frame-Options": "DENY",
+    "Referrer-Policy": "strict-origin-when-cross-origin",
+    "Cache-Control": "no-store",
+    "Content-Security-Policy": "default-src 'none'; frame-ancestors 'none'",
+}
+
+
+def create_app(settings: Settings | None = None, policy: Policy | None = None) -> FastAPI:
+    settings = settings or get_settings()
+    policy = policy or get_policy()
+    app = FastAPI(
+        title="JETED IJMPS API",
+        version="0.1.0",
+        docs_url="/api/docs" if settings.docs_enabled else None,
+        redoc_url=None,
+        openapi_url="/api/openapi.json" if settings.docs_enabled else None,
+    )
+    engine = make_engine(settings)
+
+    @app.middleware("http")
+    async def baseline(request: Request, call_next: Callable[[Request], Awaitable[Response]]) -> Response:
+        rid = request.headers.get("x-request-id") or uuid.uuid4().hex
+        response = await call_next(request)
+        for k, v in SECURITY_HEADERS.items():
+            if k == "Content-Security-Policy" and request.url.path.startswith("/api/docs"):
+                continue  # Swagger UI needs its own assets; disabled entirely in production
+            response.headers.setdefault(k, v)
+        response.headers["X-Request-ID"] = rid
+        return response
+
+    @app.get("/health", include_in_schema=False)
+    def health() -> dict[str, str]:
+        return {"status": "ok"}
+
+    @app.get("/ready", include_in_schema=False)
+    def ready() -> Response:
+        try:
+            with engine.connect() as conn:
+                conn.execute(text("SELECT 1"))
+        except SQLAlchemyError:
+            return JSONResponse({"status": "unavailable"}, status_code=503)
+        return JSONResponse({"status": "ready"})
+
+    @app.get("/api/v1/meta")
+    def meta() -> dict[str, object]:
+        """Public, non-sensitive metadata (no permissions are exposed)."""
+        return {
+            "name": "JETED IJMPS API",
+            "version": app.version,
+            "states": sorted(policy.states),
+            "reminder_ladder": [{"step": s, "offset_days": o} for s, o in policy.reminder_ladder],
+            "default_deadlines_days": policy.default_deadlines_days,
+        }
+
+    return app
+
+
+app = create_app() if get_settings().env != "test" else None

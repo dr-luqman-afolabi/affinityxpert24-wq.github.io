@@ -1,0 +1,32 @@
+[project]
+name = "jeted-backend"
+version = "0.1.0"
+description = "JETED IJMPS backend (B0 foundation)"
+requires-python = ">=3.12"
+dependencies = [
+  "fastapi>=0.115",
+  "uvicorn[standard]>=0.30",
+  "sqlalchemy>=2.0.30",
+  "alembic>=1.13",
+  "psycopg[binary]>=3.2",
+  "pydantic-settings>=2.4",
+]
+
+[project.optional-dependencies]
+dev = ["pytest>=8", "httpx>=0.27", "hypothesis>=6.100", "pyyaml>=6", "openapi-spec-validator>=0.7", "ruff>=0.6", "mypy>=1.11", "types-PyYAML"]
+
+[tool.setuptools.packages.find]
+include = ["app*"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+filterwarnings = ["ignore::DeprecationWarning"]
+
+[tool.ruff]
+line-length = 120
+target-version = "py312"
+
+[tool.mypy]
+strict = true
+files = ["app"]
+plugins = []
