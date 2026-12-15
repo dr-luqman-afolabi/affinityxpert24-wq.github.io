@@ -222,16 +222,61 @@ paths:
   /manuscripts/{id}/screening:
     parameters: [ { $ref: '#/components/parameters/Id' } ]
     post:
-      summary: Pass editorial screening (human judgement)
-      x-roles: [editor, eic]
+      summary: Record editorial screening (a person confirms scope and format and records the similarity result)
+      description: Releasing a held submission (technical check -> screening) additionally needs an editor or EiC role; office may record screening on a submission already in screening.
+      x-roles: [editor, eic, office]
       x-audit: ms.screening
-      responses: { '200': { description: Screening recorded } }
+      requestBody: { required: true, content: { application/json: { schema: { type: object, required: [scope, format], properties: { scope: { type: boolean }, format: { type: boolean }, similarity: { type: number, minimum: 0, maximum: 100, nullable: true }, notes: { type: string, maxLength: 2000 } } } } } }
+      responses: { '200': { description: Screening recorded }, '409': { $ref: '#/components/responses/Problem' }, '422': { $ref: '#/components/responses/Problem' } }
+  /manuscripts/{id}/return-to-author:
+    parameters: [ { $ref: '#/components/parameters/Id' } ]
+    post:
+      summary: Return a held submission to its author to correct (tracking number kept)
+      x-roles: [editor, eic]
+      x-audit: state.transition
+      requestBody: { required: true, content: { application/json: { schema: { type: object, required: [reason], properties: { reason: { type: string, minLength: 10 } } } } } }
+      responses: { '200': { description: Returned }, '409': { $ref: '#/components/responses/Problem' } }
+  /manuscripts/{id}/desk-reject:
+    parameters: [ { $ref: '#/components/parameters/Id' } ]
+    post:
+      summary: Reject before peer review, with a reasoned letter (a person, never automation)
+      x-roles: [editor, eic]
+      x-audit: state.transition
+      requestBody: { required: true, content: { application/json: { schema: { type: object, required: [letter], properties: { letter: { type: string, minLength: 20 } } } } } }
+      responses: { '200': { description: Rejected }, '409': { $ref: '#/components/responses/Problem' } }
+  /manuscripts/{id}/to-decision:
+    parameters: [ { $ref: '#/components/parameters/Id' } ]
+    post:
+      summary: Move to the decision stage without waiting for (further) reviews
+      x-roles: [editor, eic]
+      x-audit: state.transition
+      requestBody: { required: false, content: { application/json: { schema: { type: object, properties: { note: { type: string, maxLength: 2000 } } } } } }
+      responses: { '200': { description: Moved }, '409': { $ref: '#/components/responses/Problem' } }
+  /manuscripts/{id}/messages:
+    parameters: [ { $ref: '#/components/parameters/Id' } ]
+    get:
+      summary: Correspondence between the author and the editorial office (reviewers are never part of it)
+      x-roles: [author, editor, eic, office]
+      responses: { '200': { description: Messages in order } }
+    post:
+      summary: Send a message (author to editorial office, or editorial office to author)
+      x-roles: [author, editor, eic, office]
+      x-audit: correspondence.send
+      requestBody: { required: true, content: { application/json: { schema: { type: object, required: [body], properties: { body: { type: string, minLength: 1, maxLength: 10000 } } } } } }
+      responses: { '201': { description: Sent }, '409': { $ref: '#/components/responses/Problem' }, '429': { $ref: '#/components/responses/Problem' } }
+  /manuscripts/{id}/deadlines:
+    parameters: [ { $ref: '#/components/parameters/Id' } ]
+    get:
+      summary: Running deadlines for the manuscript's current stage, with extensions and overdue flag
+      x-roles: [author, editor, eic, office, integrity]
+      responses: { '200': { description: Deadline items } }
   /manuscripts/{id}/assign-editor:
     parameters: [ { $ref: '#/components/parameters/Id' } ]
     post:
-      summary: Assign handling editor; rejects editors with a declared conflict
+      summary: Assign (or reassign) the handling editor; refuses an editor with a conflict of interest
       x-roles: [eic]
-      x-audit: state.transition
+      x-audit: ms.assign_editor
+      requestBody: { required: true, content: { application/json: { schema: { type: object, required: [editor_id], properties: { editor_id: { type: string, format: uuid } } } } } }
       responses: { '200': { description: Assigned }, '409': { $ref: '#/components/responses/Problem' } }
   /manuscripts/{id}/reviewer-suggestions:
     parameters: [ { $ref: '#/components/parameters/Id' } ]
@@ -279,10 +324,11 @@ paths:
   /manuscripts/{id}/revision:
     parameters: [ { $ref: '#/components/parameters/Id' } ]
     post:
-      summary: Submit a revision with response to reviewers
+      summary: Submit a revision (the revised manuscript must already be uploaded) with a response to the decision
       x-roles: [author]
       x-audit: state.transition
-      responses: { '200': { description: Revision submitted } }
+      requestBody: { required: true, content: { application/json: { schema: { type: object, required: [response], properties: { response: { type: string, minLength: 20 } } } } } }
+      responses: { '200': { description: Revision submitted; round increases }, '409': { $ref: '#/components/responses/Problem' }, '422': { $ref: '#/components/responses/Problem' } }
   /manuscripts/{id}/deadlines/{item}/extension:
     parameters: [ { $ref: '#/components/parameters/Id' } ]
     post:
@@ -290,6 +336,7 @@ paths:
       x-roles: [editor, eic]
       x-audit: deadline.extend
       parameters: [ { name: item, in: path, required: true, schema: { type: string } } ]
+      requestBody: { required: true, content: { application/json: { schema: { type: object, required: [days, reason], properties: { days: { type: integer, minimum: 1, maximum: 60 }, reason: { type: string, minLength: 3 } } } } } }
       responses: { '201': { description: Extension recorded } }
   /manuscripts/{id}/production/{step}:
     parameters: [ { $ref: '#/components/parameters/Id' } ]

@@ -102,13 +102,24 @@ class _Row:
         self.submitter_id, self.state, self.handling_editor_id = row.submitter_id, row.state_s, row.handling_editor_id
 
 
-def _owned_draft(conn: Connection, ctx: Ctx, policy: Policy, ms_id: MsId, *, lock: bool = True) -> Any:
+REVISION_STATES = ("MINOR_REVISION", "MAJOR_REVISION")
+
+
+def _owned_draft(
+    conn: Connection, ctx: Ctx, policy: Policy, ms_id: uuid.UUID, *, lock: bool = True, allow_revision: bool = False
+) -> Any:
+    """The caller's own manuscript, if it is editable: a draft, or (allow_revision) a manuscript awaiting its revision."""
     row, view = _load(conn, ctx, policy, ms_id, lock=lock)
     if view != "owner":
         raise Problem(404, "not_found", "Manuscript not found.")
-    if row.state_s != "DRAFT":
+    if row.state_s != "DRAFT" and not (allow_revision and row.state_s in REVISION_STATES):
         raise Problem(409, "not_a_draft", "Only a draft can be changed. A submitted manuscript is locked.")
     return row
+
+
+def upload_round(row: Any) -> int:
+    """Files uploaded while a revision is awaited belong to the NEXT round; everything else to the current one."""
+    return int(row.round) + 1 if row.state_s in REVISION_STATES else int(row.round)
 
 
 def _bump(conn: Connection, ms_id: uuid.UUID) -> int:
@@ -322,6 +333,22 @@ def get_manuscript(
             {"m": ms_id},
         ).mappings()
     ]
+    base["decisions"] = [
+        {"round": d.round, "type": d.type, "letter": d.letter, "decided_at": d.decided_at}
+        for d in conn.execute(
+            text(
+                "SELECT round, type::text AS type, letter, decided_at FROM editorial_decisions WHERE manuscript_id = :m ORDER BY decided_at, id"
+            ),
+            {"m": ms_id},
+        )
+    ]
+    base["revision_responses"] = [
+        {"round": r.round, "body": r.body, "submitted_at": r.submitted_at}
+        for r in conn.execute(
+            text("SELECT round, body, submitted_at FROM revision_responses WHERE manuscript_id = :m ORDER BY round"),
+            {"m": ms_id},
+        )
+    ]
     if view == "owner":
         # Counts only (identity firewall): the author never learns who the reviewers are.
         prog = (
@@ -353,7 +380,7 @@ def autosave(
     ctx: Ctx = Depends(require("ms.create")),
     policy: Policy = Depends(get_policy_dep),
 ) -> dict[str, Any]:
-    row = _owned_draft(conn, ctx, policy, ms_id)
+    row = _owned_draft(conn, ctx, policy, ms_id, allow_revision=True)
     if body.if_version is not None and body.if_version != row.draft_version:
         raise Problem(
             409,
@@ -439,7 +466,7 @@ def put_declarations(
     unknown = sorted(set(body.accepted) - set(policy.declarations))
     if unknown:
         raise Problem(422, "unknown_declaration", "Unknown declaration key.", keys=unknown)
-    _owned_draft(conn, ctx, policy, ms_id)
+    _owned_draft(conn, ctx, policy, ms_id, allow_revision=True)
     current = techcheck.latest_declarations(conn, ms_id)
     changed = {k: v for k, v in body.accepted.items() if current.get(k) != v}
     for k, v in changed.items():  # versioned: each change is a new row, history is kept
@@ -464,7 +491,7 @@ def put_declarations(
 
 # ------------------------------------------------------------------ files
 def _prepare_upload(conn: Connection, ctx: Ctx, policy: Policy, ms_id: uuid.UUID) -> None:
-    _owned_draft(conn, ctx, policy, ms_id, lock=False)
+    _owned_draft(conn, ctx, policy, ms_id, lock=False, allow_revision=True)
     conn.commit()  # end the read transaction (the body may take minutes to arrive); commit, not rollback: a rollback would also undo the session-level journal scope
 
 
@@ -514,11 +541,14 @@ async def upload_file(
             raise Problem(422, exc.code, exc.message) from exc
 
         def phase1() -> dict[str, Any]:
-            _owned_draft(conn, ctx, policy, ms_id)  # re-check under the row lock: it may have been submitted meanwhile
+            locked = _owned_draft(
+                conn, ctx, policy, ms_id, allow_revision=True
+            )  # re-check under the row lock: it may have been submitted meanwhile
             res = register_upload(
                 conn,
                 storage,
                 manuscript_id=ms_id,
+                round_=upload_round(locked),
                 journal_id=ctx.journal.id,
                 user_id=ctx.user_id,
                 kind=kind,
@@ -678,11 +708,18 @@ def submit(
     if problems:
         raise Problem(422, "incomplete_submission", "The submission is incomplete.", problems=problems)
     # Transaction A (short, serialised only on the sequence row): number, lock the draft, record the submission.
-    year = datetime.now(UTC).year
-    tracking = conn.execute(text("SELECT next_tracking_no(:j, :y)"), {"j": ctx.journal.id, "y": year}).scalar_one()
-    conn.execute(
-        text("UPDATE manuscripts SET tracking_no = :t, received_at = now() WHERE id = :m"), {"t": tracking, "m": ms_id}
-    )
+    resubmission = (
+        row.tracking_no is not None
+    )  # returned to the author by the editorial office: the number never changes
+    if resubmission:
+        tracking = row.tracking_no
+    else:
+        year = datetime.now(UTC).year
+        tracking = conn.execute(text("SELECT next_tracking_no(:j, :y)"), {"j": ctx.journal.id, "y": year}).scalar_one()
+        conn.execute(
+            text("UPDATE manuscripts SET tracking_no = :t, received_at = now() WHERE id = :m"),
+            {"t": tracking, "m": ms_id},
+        )
     transition(
         conn,
         policy,
@@ -691,7 +728,7 @@ def submit(
         actor_role="author",
         actor_id=ctx.user_id,
         journal_id=ctx.journal.id,
-        note="Submitted by the author",
+        note="Resubmitted by the author" if resubmission else "Submitted by the author",
         ip=ip,
     )
     transition(
@@ -709,7 +746,7 @@ def submit(
         to_address=ctx.email,
         to_user_id=ctx.user_id,
         template="submission_received",
-        subject=f"Submission received — {tracking}",
+        subject=f"{'Resubmission' if resubmission else 'Submission'} received — {tracking}",
         body=f"Thank you. Your manuscript has been received and numbered {tracking}. You can follow its progress in the author portal.",
     )
     conn.commit()

@@ -51,7 +51,7 @@ def test_up_down_up_cycle(scratch: str) -> None:
     ):
         done = alembic(scratch, *step)
         assert done.returncode == 0, f"{step}: {done.stderr[-800:]}"
-    assert count(scratch) == 31  # 29 tables + alembic_version + 1 view
+    assert count(scratch) == 33  # 31 tables + alembic_version + 1 view
 
 
 def test_downgrade_to_base_leaves_only_the_version_table(scratch: str) -> None:
@@ -65,7 +65,7 @@ def test_downgrade_refused_in_production(scratch: str) -> None:
     done = alembic(scratch, "downgrade", "base", env_extra={"JETED_ENV": "production"})
     # 0002 (grants only) may step down, but the baseline drop must be refused
     assert done.returncode != 0 and "Refusing to drop the schema in production" in done.stderr
-    assert count(scratch) == 31  # nothing dropped (the whole run rolls back)
+    assert count(scratch) == 33  # nothing dropped (the whole run rolls back)
 
 
 def test_single_head_and_no_branches() -> None:

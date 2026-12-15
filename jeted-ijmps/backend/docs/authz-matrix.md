@@ -29,19 +29,25 @@ A blank cell means **denied** (deny by default). Roles marked † are planned an
 | PATCH | `/manuscripts/{id}` |  | ✔ |  |  |  |  |  |  |  |  | yes |
 | POST | `/manuscripts/{id}/assign-editor` |  |  |  | ✔ |  |  |  |  |  |  | yes |
 | PUT | `/manuscripts/{id}/authors` |  | ✔ |  |  |  |  |  |  |  |  | yes |
+| GET | `/manuscripts/{id}/deadlines` |  | ✔ | ✔ | ✔ | ✔ | ✔ |  |  |  |  | read |
 | POST | `/manuscripts/{id}/deadlines/{item}/extension` |  |  | ✔ | ✔ |  |  |  |  |  |  | yes |
 | POST | `/manuscripts/{id}/decision` |  |  | ✔ | ✔ |  |  |  |  |  |  | yes |
 | PUT | `/manuscripts/{id}/declarations` |  | ✔ |  |  |  |  |  |  |  |  | yes |
+| POST | `/manuscripts/{id}/desk-reject` |  |  | ✔ | ✔ |  |  |  |  |  |  | yes |
 | POST | `/manuscripts/{id}/files` |  | ✔ |  |  |  |  |  |  |  |  | yes |
 | GET | `/manuscripts/{id}/files/{file_id}/download` |  | ✔ | ✔ | ✔ | ✔ | ✔ |  |  |  |  | yes |
 | POST | `/manuscripts/{id}/invitations` |  |  | ✔ | ✔ |  |  |  |  |  |  | yes |
+| GET | `/manuscripts/{id}/messages` |  | ✔ | ✔ | ✔ |  | ✔ |  |  |  |  | read |
+| POST | `/manuscripts/{id}/messages` |  | ✔ | ✔ | ✔ |  | ✔ |  |  |  |  | yes |
 | POST | `/manuscripts/{id}/production/{step}` |  |  | ✔ | ✔ |  |  | ✔ |  |  |  | yes |
 | POST | `/manuscripts/{id}/proofs/approve` |  | ✔ |  |  |  |  |  |  |  |  | yes |
 | POST | `/manuscripts/{id}/publish` |  |  |  | ✔ |  |  |  |  |  | ✔ | yes |
+| POST | `/manuscripts/{id}/return-to-author` |  |  | ✔ | ✔ |  |  |  |  |  |  | yes |
 | GET | `/manuscripts/{id}/reviewer-suggestions` |  |  | ✔ | ✔ |  |  |  |  |  |  | yes |
 | POST | `/manuscripts/{id}/revision` |  | ✔ |  |  |  |  |  |  |  |  | yes |
-| POST | `/manuscripts/{id}/screening` |  |  | ✔ | ✔ |  |  |  |  |  |  | yes |
+| POST | `/manuscripts/{id}/screening` |  |  | ✔ | ✔ |  | ✔ |  |  |  |  | yes |
 | POST | `/manuscripts/{id}/submit` |  | ✔ |  |  |  |  |  |  |  |  | yes |
+| POST | `/manuscripts/{id}/to-decision` |  |  | ✔ | ✔ |  |  |  |  |  |  | yes |
 | GET | `/manuscripts/{id}/tracker` |  | ✔ | ✔ | ✔ |  |  |  |  |  |  | read |
 | POST | `/manuscripts/{id}/withdraw` |  | ✔ |  |  |  |  |  |  |  |  | yes |
 | GET | `/me` | ✔ | ✔ | ✔ | ✔ | ✔ | ✔ | ✔ |  | ✔ |  | read |

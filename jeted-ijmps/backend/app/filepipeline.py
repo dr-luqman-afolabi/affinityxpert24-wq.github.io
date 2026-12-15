@@ -41,6 +41,7 @@ def register_upload(
     storage: Storage,
     *,
     manuscript_id: uuid.UUID,
+    round_: int,
     journal_id: uuid.UUID,
     user_id: uuid.UUID,
     kind: str,
@@ -51,8 +52,8 @@ def register_upload(
     info: FileInfo,
     ip: str | None,
 ) -> dict[str, Any]:
-    ms = conn.execute(
-        text("SELECT round FROM manuscripts WHERE id = :m FOR UPDATE"), {"m": manuscript_id}
+    conn.execute(
+        text("SELECT 1 FROM manuscripts WHERE id = :m FOR UPDATE"), {"m": manuscript_id}
     ).one()  # serialises version allocation
     version = conn.execute(
         text(
@@ -72,7 +73,7 @@ def register_upload(
             "id": file_id,
             "m": manuscript_id,
             "k": kind,
-            "r": ms.round,
+            "r": round_,
             "v": version,
             "n": display_name,
             "s": size,

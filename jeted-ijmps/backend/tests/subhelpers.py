@@ -102,3 +102,34 @@ def fill_draft(a: Actor, ms: str, *, docx: bytes | None = None, filename: str = 
     r = a.upload(ms, docx if docx is not None else make_docx(), filename)
     assert r.status_code == 201, r.text
     assert r.json()["scan"] == "clean"
+
+
+def advance(
+    app: Any, admin: psycopg.Connection, ms: str, to_state: str, role: str, actor: uuid.UUID | None = None
+) -> None:
+    """Move a manuscript along a LEGAL edge through the real workflow engine (stands in for the B4 reviewer steps)."""
+    from sqlalchemy import text
+
+    from app.workflow import transition
+    from tests.helpers import journal_id
+
+    jid = journal_id(admin)
+    with app.state.engine.connect() as c:
+        c.execute(text("SELECT set_config('app.journal_id', :j, false)"), {"j": str(jid)})
+        transition(
+            c,
+            get_policy(),
+            manuscript_id=uuid.UUID(ms),
+            to_state=to_state,
+            actor_role=role,
+            actor_id=actor,
+            journal_id=jid,
+            note="test setup",
+        )
+        c.commit()
+        c.execute(text("RESET app.journal_id"))
+        c.commit()
+
+
+def state_of(admin: psycopg.Connection, ms: str) -> str:
+    return str(admin.execute("SELECT state::text FROM manuscripts WHERE id = %s", (ms,)).fetchone()[0])
