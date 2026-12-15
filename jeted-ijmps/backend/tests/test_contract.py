@@ -45,6 +45,8 @@ PUBLIC_MUTATIONS = {
     ("post", "/auth/register"),
     ("post", "/auth/verify-email"),  # single-use emailed token
     ("post", "/auth/login"),  # rate-limited, generic errors
+    ("post", "/auth/password-reset/request"),  # always 202, rate-limited, never reveals whether the address exists
+    ("post", "/auth/password-reset/confirm"),  # single-use hashed token, 1 hour, revokes all sessions
     ("post", "/reviews/invitations/{token}/respond"),  # single-use signed token, expires, cannot read the manuscript
 }
 

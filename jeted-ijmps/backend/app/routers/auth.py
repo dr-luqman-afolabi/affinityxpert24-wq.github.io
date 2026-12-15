@@ -529,6 +529,208 @@ def logout(
     return out
 
 
+# ---------------------------------------------------------------- password reset / change
+class ResetRequest(BaseModel):
+    email: EmailStr
+
+
+class ResetConfirm(BaseModel):
+    token: str = Field(min_length=10, max_length=200)
+    new_password: str = Field(max_length=256)
+
+
+class PasswordChange(BaseModel):
+    current_password: str = Field(max_length=256)
+    new_password: str = Field(max_length=256)
+
+
+RESET_HOURS = 1
+
+
+def _revoke_all(conn: Connection, user_id: uuid.UUID) -> None:
+    conn.execute(
+        text("UPDATE sessions SET revoked_at = now() WHERE user_id = :u AND revoked_at IS NULL"), {"u": user_id}
+    )
+
+
+@router.post("/auth/password-reset/request", status_code=202)
+def password_reset_request(
+    body: ResetRequest,
+    request: Request,
+    conn: Connection = Depends(get_conn),
+    journal: Journal = Depends(get_journal),
+    settings: Settings = Depends(get_settings_dep),
+) -> dict[str, str]:
+    """Always answers 202 with the same body: whether the address is registered is never revealed.
+
+    Abuse limits count EVERY request (registered or not), so they leak nothing and stop mail-bombing a victim.
+    """
+    ip, email = client_ip(request), body.email.lower()
+    ikey, ekey = f"pwreq:ip:{ip}", f"pwreq:email:{token_hash(email).hex()}"
+    if (wait := throttle_locked(conn, [ikey])) is not None:
+        raise Problem(429, "rate_limited", "Too many attempts. Try again later.", headers={"Retry-After": str(wait)})
+    email_locked = throttle_locked(conn, [ekey]) is not None
+    throttle_fail(conn, ikey, limit=20, base=900, cap=3600, window=3600)
+    throttle_fail(conn, ekey, limit=5, base=900, cap=3600, window=3600)  # 5 emails/hour per address
+    user = (
+        None
+        if email_locked
+        else conn.execute(text("SELECT id FROM users WHERE email = :e AND status = 'active'"), {"e": email}).first()
+    )
+    if user is not None:
+        conn.execute(
+            text(
+                "UPDATE email_tokens SET used_at = now() WHERE user_id = :u AND purpose = 'reset_password' AND used_at IS NULL"
+            ),
+            {"u": user.id},
+        )  # a newer request invalidates older links
+        token = new_token()
+        conn.execute(
+            text(
+                "INSERT INTO email_tokens (token_hash, user_id, purpose, expires_at) "
+                "VALUES (:h, :u, 'reset_password', now() + make_interval(hours => :t))"
+            ),
+            {"h": token_hash(token), "u": user.id, "t": RESET_HOURS},
+        )
+        queue_email(
+            conn,
+            to_address=email,
+            to_user_id=user.id,
+            template="password_reset",
+            subject="Reset your password — UoK Journals",
+            body=(
+                f"Open this link to choose a new password (valid {RESET_HOURS} hour, single use):\n"
+                f"{settings.public_base_url}/reset-password?token={token}\n\n"
+                "If you did not ask for this, ignore this message: your password has not changed."
+            ),
+        )
+        audit.record(
+            conn,
+            action="auth.password.reset.request",
+            entity=f"user:{user.id}",
+            actor_id=user.id,
+            actor_role="public",
+            journal_id=journal.id,
+            ip=ip,
+        )
+    conn.commit()
+    return {"status": "accepted"}
+
+
+def _set_password(conn: Connection, user_id: uuid.UUID, new_password: str) -> None:
+    conn.execute(
+        text("UPDATE users SET password_hash = :p, password_changed_at = now() WHERE id = :u"),
+        {"p": hash_password(new_password), "u": user_id},
+    )
+
+
+@router.post("/auth/password-reset/confirm", status_code=204)
+def password_reset_confirm(
+    body: ResetConfirm,
+    request: Request,
+    conn: Connection = Depends(get_conn),
+    journal: Journal = Depends(get_journal),
+    settings: Settings = Depends(get_settings_dep),
+) -> Response:
+    ip = client_ip(request)
+    ikey = f"pwconf:ip:{ip}"
+    if (wait := throttle_locked(conn, [ikey])) is not None:
+        raise Problem(429, "rate_limited", "Too many attempts. Try again later.", headers={"Retry-After": str(wait)})
+    row = conn.execute(
+        text(
+            "SELECT t.user_id, u.email::text AS email, u.name FROM email_tokens t JOIN users u ON u.id = t.user_id "
+            "WHERE t.token_hash = :h AND t.purpose = 'reset_password' AND t.used_at IS NULL AND t.expires_at > now() AND u.status = 'active'"
+        ),
+        {"h": token_hash(body.token)},
+    ).first()
+    if row is None:
+        throttle_fail(conn, ikey, limit=20, base=900, cap=3600, window=3600)
+        conn.commit()
+        raise Problem(400, "invalid_token", "This link is invalid or has expired.")
+    if problems := password_problems(body.new_password, row.email, row.name):
+        raise Problem(
+            422, "weak_password", "Password rejected.", problems=problems
+        )  # token NOT consumed: the user can retry
+    conn.execute(text("UPDATE email_tokens SET used_at = now() WHERE token_hash = :h"), {"h": token_hash(body.token)})
+    _set_password(conn, row.user_id, body.new_password)
+    # Owning the mailbox is proven by the token, so an unverified address is verified too. MFA is deliberately NOT touched.
+    conn.execute(
+        text("UPDATE users SET email_verified_at = COALESCE(email_verified_at, now()) WHERE id = :u"),
+        {"u": row.user_id},
+    )
+    _revoke_all(conn, row.user_id)
+    throttle_clear(
+        conn, f"email:{token_hash(row.email).hex()}"
+    )  # a lockout from earlier guessing must not outlive the reset
+    queue_email(
+        conn,
+        to_address=row.email,
+        to_user_id=row.user_id,
+        template="password_changed",
+        subject="Your password was changed — UoK Journals",
+        body=f"Your password was just changed and all sessions were signed out. If this was not you, contact {settings.mail_from} immediately.",
+    )
+    audit.record(
+        conn,
+        action="auth.password.reset",
+        entity=f"user:{row.user_id}",
+        actor_id=row.user_id,
+        actor_role="public",
+        journal_id=journal.id,
+        ip=ip,
+    )
+    conn.commit()
+    return Response(status_code=204)
+
+
+@router.post("/auth/password/change")
+def password_change(
+    body: PasswordChange,
+    request: Request,
+    response: Response,
+    ctx: Ctx = Depends(require_session()),
+    conn: Connection = Depends(get_conn),
+    settings: Settings = Depends(get_settings_dep),
+) -> dict[str, object]:
+    key = f"pwchg:{ctx.user_id}"
+    if (wait := throttle_locked(conn, [key])) is not None:
+        raise Problem(429, "rate_limited", "Too many attempts. Try again later.", headers={"Retry-After": str(wait)})
+    stored = conn.execute(text("SELECT password_hash FROM users WHERE id = :u"), {"u": ctx.user_id}).scalar_one()
+    if not verify_password(stored, body.current_password):
+        throttle_fail(
+            conn, key, limit=5, base=30, cap=900, window=900
+        )  # a stolen session must not be able to guess the password
+        conn.commit()
+        raise Problem(401, "invalid_credentials", "Your current password is incorrect.")
+    if verify_password(stored, body.new_password):
+        raise Problem(422, "same_password", "Choose a password you have not used just now.")
+    if problems := password_problems(body.new_password, ctx.email, ctx.name):
+        raise Problem(422, "weak_password", "Password rejected.", problems=problems)
+    throttle_clear(conn, key)
+    _set_password(conn, ctx.user_id, body.new_password)
+    _revoke_all(conn, ctx.user_id)  # every other device is signed out; this one continues on a fresh session
+    _, csrf = _issue_session(conn, response, request, settings, ctx.user_id, mfa_passed=True)
+    queue_email(
+        conn,
+        to_address=ctx.email,
+        to_user_id=ctx.user_id,
+        template="password_changed",
+        subject="Your password was changed — UoK Journals",
+        body=f"Your password was just changed and other sessions were signed out. If this was not you, contact {settings.mail_from} immediately.",
+    )
+    audit.record(
+        conn,
+        action="auth.password.change",
+        entity=f"user:{ctx.user_id}",
+        actor_id=ctx.user_id,
+        actor_role="public",
+        journal_id=ctx.journal.id,
+        ip=client_ip(request),
+    )
+    conn.commit()
+    return {"status": "ok", "csrf_token": csrf}
+
+
 # ---------------------------------------------------------------- ORCID
 def get_orcid_client(settings: Settings = Depends(get_settings_dep)) -> OrcidClient:
     return HttpOrcidClient(settings)

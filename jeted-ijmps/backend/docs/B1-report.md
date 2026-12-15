@@ -25,7 +25,7 @@ problem+json errors that never echo submitted values, CLI to create the journal 
 
 ## NOT verified / NOT done — read before relying on this
 - **ORCID against the real ORCID service** — never called; tested with a fake client only. Needs University-registered credentials.
-- **Password reset / change** — not built (needed before any pilot). **Account recovery without MFA device** is by recovery code only.
+- **Account recovery without an MFA device** is by recovery code only (there is deliberately no email-only MFA bypass); losing both needs an administrator-assisted process the University must define.
 - **Breached-password check** is a small *local* common-password list, not a HIBP-style lookup (needs a University privacy decision).
 - **Email is queued, not sent** (worker is B5). Verification/reset tokens sit in `email_outbox.body` until then; the B5 worker must blank bodies after sending.
 - **Proxy/IP**: behind Nginx set `FORWARDED_ALLOW_IPS`, otherwise all users share one IP and the per-IP limit can lock everyone out. A campus NAT shares one IP too: the 30-failures/15-min IP limit is a tunable guess, not tested at scale.
@@ -34,3 +34,17 @@ problem+json errors that never echo submitted values, CLI to create the journal 
 - `/admin/audit` verifies the whole chain per request (O(n)); fine for a pilot, needs a scheduled job later (B8).
 - **Proposed roles** `office`, `production`, `integrity` have conservative permissions invented by me (`tools/export_policy.js`): the University must confirm them.
 - Docker image/compose and the GitHub Actions run for B1 are still unverified until their first run.
+
+## Addendum — password reset and change (added after B1)
+Endpoints: `POST /auth/password-reset/request`, `POST /auth/password-reset/confirm`, `POST /auth/password/change` (19 tests).
+- Request always answers 202 with an identical body; nothing is emailed to unknown or suspended addresses. Limits count every request
+  (5 emails/hour per address, silently capped; 20/hour per IP, then 429) so they reveal nothing and stop mail-bombing a victim.
+- Token: 256-bit random, hash-only in the database, 1 hour, single use; a newer request invalidates older links; a verification token
+  cannot be used as a reset token or vice versa. A weak new password is refused **without** consuming the token.
+- Confirm revokes **every** session, clears an earlier brute-force lockout, verifies a never-verified address (the token proves mailbox
+  ownership), emails a "password changed" notice, and does **not** touch MFA — mailbox access alone never defeats the second factor.
+- Change (signed in): needs the current password (throttled: a stolen session cannot guess it), rejects an unchanged or weak password,
+  signs out every other device and continues this one on a fresh session.
+- Mutation check: skipping session revocation, accepting any token purpose, and removing the per-address cap each made the matching test fail.
+- Still true: the email is queued, not sent (worker is B5), and the link points to `/reset-password?token=…` — the page that serves it is part of the frontend (B7).
+  Until then a reset can be tested only through the API.

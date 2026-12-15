@@ -43,6 +43,29 @@ paths:
       x-audit: auth.login
       requestBody: { required: true, content: { application/json: { schema: { type: object, required: [email, password], properties: { email: { type: string, format: email }, password: { type: string } } } } } }
       responses: { '200': { description: 'Session established; status is ok, mfa_required or mfa_enrollment_required' }, '401': { $ref: '#/components/responses/Problem' }, '429': { $ref: '#/components/responses/Problem' } }
+  /auth/password-reset/request:
+    post:
+      summary: Ask for a password-reset email (always 202; never reveals whether the address is registered)
+      security: []
+      x-roles: [public]
+      x-audit: auth.password.reset.request
+      requestBody: { required: true, content: { application/json: { schema: { type: object, required: [email], properties: { email: { type: string, format: email } } } } } }
+      responses: { '202': { description: Accepted (identical for every address) }, '429': { $ref: '#/components/responses/Problem' } }
+  /auth/password-reset/confirm:
+    post:
+      summary: Choose a new password with the emailed single-use token (revokes all sessions; MFA is unchanged)
+      security: []
+      x-roles: [public]
+      x-audit: auth.password.reset
+      requestBody: { required: true, content: { application/json: { schema: { type: object, required: [token, new_password], properties: { token: { type: string }, new_password: { type: string, minLength: 12 } } } } } }
+      responses: { '204': { description: Password changed }, '400': { $ref: '#/components/responses/Problem' }, '422': { $ref: '#/components/responses/Problem' } }
+  /auth/password/change:
+    post:
+      summary: Change password while signed in (needs the current password; signs out every other device)
+      x-roles: [author, reviewer, editor, eic, office, production, admin, integrity]
+      x-audit: auth.password.change
+      requestBody: { required: true, content: { application/json: { schema: { type: object, required: [current_password, new_password], properties: { current_password: { type: string }, new_password: { type: string, minLength: 12 } } } } } }
+      responses: { '200': { description: Changed; new session cookie and CSRF token }, '401': { $ref: '#/components/responses/Problem' }, '422': { $ref: '#/components/responses/Problem' } }
   /auth/mfa/verify:
     post:
       summary: Complete the TOTP (or recovery-code) challenge; rotates the session

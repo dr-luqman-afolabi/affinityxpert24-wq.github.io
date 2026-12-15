@@ -17,6 +17,9 @@ A blank cell means **denied** (deny by default). Roles marked † are planned an
 | POST | `/auth/mfa/verify` | ✔ | ✔ | ✔ | ✔ | ✔ | ✔ | ✔ |  | ✔ |  | yes |
 | GET | `/auth/orcid/callback` | ✔ | ✔ | ✔ | ✔ | ✔ | ✔ | ✔ |  | ✔ |  | yes |
 | GET | `/auth/orcid/start` | ✔ | ✔ | ✔ | ✔ | ✔ | ✔ | ✔ |  | ✔ |  | yes |
+| POST | `/auth/password-reset/confirm` |  |  |  |  |  |  |  | ✔ |  |  | yes |
+| POST | `/auth/password-reset/request` |  |  |  |  |  |  |  | ✔ |  |  | yes |
+| POST | `/auth/password/change` | ✔ | ✔ | ✔ | ✔ | ✔ | ✔ | ✔ |  | ✔ |  | yes |
 | POST | `/auth/register` |  |  |  |  |  |  |  | ✔ |  |  | yes |
 | POST | `/auth/verify-email` |  |  |  |  |  |  |  | ✔ |  |  | yes |
 | GET | `/files/{id}/download-url` |  | ✔ | ✔ | ✔ |  |  |  |  | ✔ |  | yes |
