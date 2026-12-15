@@ -1,0 +1,316 @@
+"""DEV ONLY live smoke test: drives a RUNNING server over real HTTP (cookies, CSRF, MFA, uploads) through B1-B3.
+
+Prerequisites (see docs/LOCALHOST.md): migrated database, journal + admin created with the CLI, API running.
+
+    JETED_SMOKE_BASE=http://127.0.0.1:8765 JETED_SMOKE_DB=postgresql://postgres@127.0.0.1:54329/jeted_live \
+    JETED_SMOKE_ADMIN_EMAIL=... JETED_SMOKE_ADMIN_PASSWORD=... python tools/live_smoke.py
+
+Emailed links are read from the email_outbox table (there is no mail worker until B5). Run from the backend directory.
+Reviewer invitations/reports do not exist yet (B4): that one stretch is stood in for by the real workflow engine.
+"""
+
+from __future__ import annotations
+
+import os
+import re
+import sys
+import uuid
+from pathlib import Path
+from typing import Any
+
+import httpx
+import psycopg
+import pyotp
+
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
+from tests.docfiles import make_docx
+
+BASE = os.environ.get("JETED_SMOKE_BASE", "http://127.0.0.1:8765")
+DB = os.environ["JETED_SMOKE_DB"]
+ADMIN_EMAIL = os.environ["JETED_SMOKE_ADMIN_EMAIL"]
+ADMIN_PW = os.environ["JETED_SMOKE_ADMIN_PASSWORD"]
+PW = "Maple-Harbour-Quartz-7421"
+RUN = uuid.uuid4().hex[:6]
+results: list[tuple[bool, str]] = []
+
+
+def check(ok: bool, what: str, extra: object = "") -> None:
+    results.append((ok, what))
+    print(("  PASS  " if ok else "  FAIL  ") + what + ("" if ok or not extra else f"   -> {extra}"))
+
+
+class Session:
+    def __init__(self, label: str) -> None:
+        self.label, self.csrf = label, ""
+        self.c = httpx.Client(base_url=BASE + "/api/v1", timeout=30)
+
+    def req(self, method: str, path: str, **kw: Any) -> httpx.Response:
+        h = {"x-csrf-token": self.csrf, **kw.pop("headers", {})}
+        return self.c.request(method, path, headers=h, **kw)
+
+    def get(self, p: str, **kw: Any) -> httpx.Response:
+        return self.req("GET", p, **kw)
+
+    def post(self, p: str, **kw: Any) -> httpx.Response:
+        return self.req("POST", p, **kw)
+
+    def login(self, email: str, password: str) -> dict[str, Any]:
+        r = self.post("/auth/login", json={"email": email, "password": password})
+        assert r.status_code == 200, (self.label, r.status_code, r.text)
+        body: dict[str, Any] = r.json()
+        self.csrf = body["csrf_token"]
+        return body
+
+    def enrol_mfa(self) -> str:
+        secret = self.post("/auth/mfa/enroll").json()["secret"]
+        r = self.post("/auth/mfa/confirm", json={"code": pyotp.TOTP(secret).now()})
+        assert r.status_code == 200, r.text
+        self.csrf = r.json()["csrf_token"]
+        return str(secret)
+
+
+def outbox_token(db: psycopg.Connection, email: str) -> str:
+    row = db.execute(
+        "SELECT body FROM email_outbox WHERE to_address = %s AND template = 'verify_email' ORDER BY id DESC LIMIT 1",
+        (email,),
+    ).fetchone()
+    assert row, f"no verification email queued for {email}"
+    m = re.search(r"token=([\w\-]+)", row[0])
+    assert m
+    return m.group(1)
+
+
+def register(db: psycopg.Connection, name: str, email: str, **extra: Any) -> None:
+    r = httpx.post(
+        BASE + "/api/v1/auth/register",
+        json={"name": name, "email": email, "password": PW, "affiliation": "University of Kigali", "accept_terms": True}
+        | extra,
+        timeout=30,
+    )
+    assert r.status_code == 202, r.text
+    r = httpx.post(BASE + "/api/v1/auth/verify-email", json={"token": outbox_token(db, email)}, timeout=30)
+    assert r.status_code == 204, r.text
+
+
+def simulate_review(db: psycopg.Connection, ms: str) -> None:
+    """B4 stand-in: EDITOR_ASSIGNED -> REVIEWERS_INVITED -> IN_REVIEW through the real engine, then the editor continues over HTTP."""
+    from sqlalchemy import create_engine, text
+
+    from app.policy import get_policy
+    from app.workflow import transition
+
+    eng = create_engine(DB.replace("postgresql://", "postgresql+psycopg://", 1))
+    jid = db.execute("SELECT journal_id FROM manuscripts WHERE id = %s", (ms,)).fetchone()[0]  # type: ignore[index]
+    with eng.connect() as c:
+        c.execute(text("SELECT set_config('app.journal_id', :j, false)"), {"j": str(jid)})
+        for to, role in (("REVIEWERS_INVITED", "editor"), ("IN_REVIEW", "system")):
+            transition(
+                c,
+                get_policy(),
+                manuscript_id=uuid.UUID(ms),
+                to_state=to,
+                actor_role=role,
+                actor_id=None,
+                journal_id=jid,
+                note="live smoke stand-in for B4",
+            )
+            c.commit()
+
+
+def state(db: psycopg.Connection, ms: str) -> str:
+    return str(db.execute("SELECT state::text FROM manuscripts WHERE id = %s", (ms,)).fetchone()[0])  # type: ignore[index]
+
+
+def main() -> int:
+    db = psycopg.connect(DB, autocommit=True)
+    print(f"Live smoke against {BASE}  (run {RUN})\n")
+
+    print("1. Public surface")
+    r = httpx.get(BASE + "/api/v1/me", timeout=30)
+    check(
+        r.status_code == 401 and r.headers["content-type"].startswith("application/problem+json"),
+        "anonymous /me -> 401 problem+json",
+    )
+    check(
+        r.headers.get("x-frame-options") == "DENY"
+        and "default-src 'none'" in r.headers.get("content-security-policy", ""),
+        "security headers present",
+    )
+    r = httpx.post(BASE + "/api/v1/auth/login", json={"email": "nobody@example.org", "password": "x" * 12}, timeout=30)
+    check(r.status_code == 401, "wrong credentials -> 401 (same text for unknown user)")
+
+    print("2. Accounts: register + emailed verification link (read from outbox) + roles + MFA")
+    emails = {k: f"{k}.{RUN}@example.org" for k in ("author", "editor", "eic", "author2")}
+    names = {"author": "Amina Uwase", "editor": "Jean Mugabo", "eic": "Grace Ingabire", "author2": "Peter Habimana"}
+    for k, e in emails.items():
+        # editor and EiC come from other institutions: the same-institution conflict rule (correctly) blocks UoK colleagues
+        register(db, names[k], e, **({"affiliation": "Makerere University"} if k in ("editor", "eic") else {}))
+    r = httpx.post(BASE + "/api/v1/auth/login", json={"email": emails["author"], "password": PW}, timeout=30)
+    check(r.status_code == 200 and r.json()["status"] == "ok", "verified author can sign in without MFA")
+    adm = Session("admin")
+    check(
+        adm.login(ADMIN_EMAIL, ADMIN_PW)["status"] == "mfa_enrollment_required", "admin must enrol MFA at first sign-in"
+    )
+    adm.enrol_mfa()
+    uid = {k: str(db.execute("SELECT id FROM users WHERE email = %s", (e,)).fetchone()[0]) for k, e in emails.items()}  # type: ignore[index]
+    for k, role in (("editor", "editor"), ("eic", "eic")):
+        r = adm.req("PUT", f"/admin/users/{uid[k]}/roles", json={"roles": [role]})
+        check(r.status_code == 200, f"admin grants {role} role", r.text)
+    staff: dict[str, Session] = {}
+    for k in ("editor", "eic"):
+        s = Session(k)
+        check(s.login(emails[k], PW)["status"] == "mfa_enrollment_required", f"{k} is forced to enrol MFA")
+        s.enrol_mfa()
+        staff[k] = s
+    author, other = Session("author"), Session("author2")
+    author.login(emails["author"], PW)
+    other.login(emails["author2"], PW)
+
+    print("3. Submission over HTTP")
+    r = author.post("/manuscripts")
+    ms = r.json()["id"]
+    check(r.status_code == 201, "author creates a draft")
+    r = httpx.Client(base_url=BASE + "/api/v1", cookies=author.c.cookies).post(f"/manuscripts/{ms}/submit")
+    check(r.status_code in (401, 403), "state-changing call without CSRF header is refused", r.status_code)
+    check(other.get(f"/manuscripts/{ms}").status_code == 404, "another author cannot see the draft (404, not 403)")
+    check(
+        author.req(
+            "PATCH",
+            f"/manuscripts/{ms}",
+            json={
+                "title": "Digital adoption among small enterprises in Rwanda",
+                "abstract": "We study how small enterprises adopt digital payment tools and what limits adoption in practice.",
+                "keywords": ["enterprise", "digital payments", "Rwanda"],
+                "subject": "Enterprise development",
+            },
+        ).status_code
+        == 200,
+        "metadata saved",
+    )
+    r = author.req(
+        "PUT",
+        f"/manuscripts/{ms}/authors",
+        json={
+            "authors": [
+                {
+                    "name": "Amina Uwase",
+                    "affiliation": "University of Kigali",
+                    "email": emails["author"],
+                    "corresponding": True,
+                    "credit_roles": ["writing-original-draft"],
+                }
+            ]
+        },
+    )
+    check(r.status_code == 200, "authors saved", r.text)
+    from app.policy import get_policy
+
+    r = author.req(
+        "PUT", f"/manuscripts/{ms}/declarations", json={"accepted": {k: True for k in get_policy().declarations}}
+    )
+    check(r.status_code == 200, "declarations accepted", r.text)
+    r = author.post(f"/manuscripts/{ms}/submit")
+    check(r.status_code == 422, "submit without a manuscript file is refused", r.text[:120])
+    r = author.post(
+        f"/manuscripts/{ms}/files",
+        params={"kind": "manuscript", "filename": "evil.docx"},
+        content=b"X5O!P%@AP[4\\PZX54(P^)7CC)7}$EICAR-STANDARD-ANTIVIRUS-TEST-FILE!$H+H*",
+        headers={"content-type": "application/octet-stream"},
+    )
+    check(
+        r.status_code in (415, 422) or (r.status_code == 201 and r.json().get("scan") != "clean"),
+        "fake/EICAR upload is not accepted as clean",
+        r.text[:160],
+    )
+    r = author.post(
+        f"/manuscripts/{ms}/files",
+        params={"kind": "manuscript", "filename": "paper.docx"},
+        content=make_docx(),
+        headers={"content-type": "application/octet-stream"},
+    )
+    check(r.status_code == 201 and r.json()["scan"] == "clean", "clean DOCX uploaded and scanned", r.text[:160])
+    r = author.post(f"/manuscripts/{ms}/submit")
+    check(r.status_code == 200, "submitted", r.text[:200])
+    tracking = r.json().get("tracking_no")
+    check(bool(tracking and re.fullmatch(r"JETED-\d{4}-\d{5}", tracking)), f"tracking number issued ({tracking})")
+    print(f"      state after submission: {state(db, ms)}")
+
+    print("4. Editorial workflow over HTTP (as real staff accounts with MFA)")
+    ed, eic = staff["editor"], staff["eic"]
+    check(
+        author.post(f"/manuscripts/{ms}/screening", json={"scope": True, "format": True}).status_code in (403, 404),
+        "author cannot screen",
+    )
+    r = ed.post(
+        f"/manuscripts/{ms}/screening", json={"scope": True, "format": True, "similarity": 8.5, "notes": "In scope."}
+    )
+    check(r.status_code == 404, "unassigned editor cannot even see it (404)", r.status_code)
+    r = eic.post(
+        f"/manuscripts/{ms}/screening", json={"scope": True, "format": True, "similarity": 8.5, "notes": "In scope."}
+    )
+    check(r.status_code == 200, "EiC records screening (a person, not automation)", r.text[:200])
+    print(f"      state: {state(db, ms)}")
+    r = eic.post(f"/manuscripts/{ms}/assign-editor", json={"editor_id": uid["editor"]})
+    check(r.status_code == 200, "EiC assigns the handling editor", r.text[:200])
+    check(ed.get(f"/manuscripts/{ms}").status_code == 200, "assigned editor can now see it")
+    check(other.get(f"/manuscripts/{ms}").status_code == 404, "unrelated author still sees nothing")
+    r = ed.post(f"/manuscripts/{ms}/decision", json={"type": "accept", "letter": "Accepted without any review at all."})
+    check(r.status_code == 409, "decision before review is refused (wrong state)", r.text[:120])
+    simulate_review(db, ms)
+    check(state(db, ms) == "IN_REVIEW", "(B4 stand-in) manuscript is now IN_REVIEW")
+    r = ed.post(f"/manuscripts/{ms}/to-decision")
+    check(r.status_code == 200, "editor moves to decision", r.text[:160])
+    r = ed.post(
+        f"/manuscripts/{ms}/decision",
+        json={"type": "minor", "letter": "Please address the reviewers' comments on the sampling frame."},
+    )
+    check(r.status_code == 200, "minor-revision decision with letter", r.text[:200])
+    check(state(db, ms) == "MINOR_REVISION", "state is MINOR_REVISION")
+    r = author.post(
+        f"/manuscripts/{ms}/revision", json={"response": "We have revised the sampling section as requested."}
+    )
+    check(r.status_code == 422, "revision without a revised file is refused", r.text[:120])
+    r = author.post(
+        f"/manuscripts/{ms}/files",
+        params={"kind": "manuscript", "filename": "revised.docx"},
+        content=make_docx(body="Revised study."),
+        headers={"content-type": "application/octet-stream"},
+    )
+    check(r.status_code == 201, "revised file uploaded (round 2)", r.text[:160])
+    r = author.post(
+        f"/manuscripts/{ms}/revision", json={"response": "We have revised the sampling section as requested."}
+    )
+    check(r.status_code == 200, "revision submitted", r.text[:200])
+    r = ed.post(f"/manuscripts/{ms}/to-decision")
+    check(r.status_code == 200, "editor moves revised paper to decision")
+    r = ed.post(
+        f"/manuscripts/{ms}/decision",
+        json={"type": "accept", "letter": "The revision resolves every concern; accepted."},
+    )
+    check(r.status_code == 200, "accept decision", r.text[:160])
+    check(state(db, ms) in ("ACCEPTED", "IN_PRODUCTION"), f"state is {state(db, ms)}")
+    r = author.post(f"/manuscripts/{ms}/messages", json={"body": "Thank you. When will proofs arrive?"})
+    check(r.status_code == 201, "author writes to the editorial office", r.text[:120])
+    check(len(ed.get(f"/manuscripts/{ms}/messages").json()) >= 1, "editor sees the message")
+
+    print("5. Audit trail")
+    r = adm.get("/admin/audit")
+    check(r.status_code == 200, "admin can read the audit log", r.text[:120])
+    n_t = db.execute("SELECT count(*) FROM timeline_events WHERE manuscript_id = %s", (ms,)).fetchone()[0]  # type: ignore[index]
+    n_a = db.execute(
+        "SELECT count(*) FROM audit_events WHERE entity = %s AND action = 'state.transition'", (f"manuscript:{ms}",)
+    ).fetchone()[0]  # type: ignore[index]
+    check(n_t == n_a and n_t > 0, f"every transition has both a timeline row and an audit row ({n_t} = {n_a})")
+    for who, s in (("author", author), ("editor", ed), ("eic", eic), ("admin", adm)):
+        s.post("/auth/logout")
+    check(author.get("/me").status_code == 401, "after logout the session is dead")
+
+    failed = [w for ok, w in results if not ok]
+    print(f"\n{len(results) - len(failed)}/{len(results)} checks passed")
+    for w in failed:
+        print("  FAILED:", w)
+    return 1 if failed else 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

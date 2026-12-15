@@ -365,10 +365,10 @@ class NoteIn(BaseModel):
 def to_decision(
     request: Request,
     ms_id: MsId,
-    body: NoteIn,
     conn: Conn,
     ctx: Ctx = Depends(require("decide")),
     policy: Policy = Depends(get_policy_dep),
+    body: NoteIn | None = None,  # the contract (openapi.yaml) says the body is optional
 ) -> dict[str, Any]:
     """The editor moves a manuscript to the decision stage without waiting for (further) reviews."""
     row = _staff_manuscript(conn, ctx, policy, ms_id)
@@ -382,7 +382,7 @@ def to_decision(
         actor_role=role,
         actor_id=ctx.user_id,
         journal_id=ctx.journal.id,
-        note=(body.note or "Moved to decision by the editor").strip(),
+        note=((body.note if body else None) or "Moved to decision by the editor").strip(),
         ip=client_ip(request),
     )
     conn.commit()

@@ -84,7 +84,9 @@ def deciding(app: object, admin: psycopg.Connection, author: Actor, eic: Actor) 
     ms, editor = assigned(app, admin, author, eic)
     advance(app, admin, ms, "REVIEWERS_INVITED", "editor", editor.id)
     advance(app, admin, ms, "IN_REVIEW", "system")
-    assert editor.post(f"/manuscripts/{ms}/to-decision", json={}).status_code == 200
+    assert (
+        editor.post(f"/manuscripts/{ms}/to-decision").status_code == 200
+    )  # no body at all: the contract says optional
     return ms, editor
 
 
