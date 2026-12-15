@@ -1,0 +1,500 @@
+/* JETED IJMPS prototype — domain core: state machine, policy, deadlines, audit, identity firewall.
+   Pure client-side, persisted to localStorage. DEMO ONLY: no real authentication or server security. */
+(function () {
+  'use strict';
+  const DAY = 864e5;
+  const J = (window.JETED = { config: window.JETED_CONFIG, DAY });
+  const KEY = 'jeted-ijmps-demo-v1';
+
+  /* ---------- SHA-256 (sync; used for audit hash-chain and file checksums) ---------- */
+  const primes = []; for (let n = 2; primes.length < 64; n++) if (primes.every(p => n % p)) primes.push(n);
+  const frac = x => Math.floor((x - Math.floor(x)) * 4294967296);
+  const K = primes.map(p => frac(Math.cbrt(p))), H0 = primes.slice(0, 8).map(p => frac(Math.sqrt(p)));
+  J.sha256 = function (msg) {
+    const bytes = typeof msg === 'string' ? new TextEncoder().encode(msg) : msg;
+    const l = bytes.length, total = ((l + 9 + 63) >> 6) << 6, buf = new Uint8Array(total);
+    buf.set(bytes); buf[l] = 0x80;
+    const dv = new DataView(buf.buffer);
+    dv.setUint32(total - 8, Math.floor((l * 8) / 4294967296)); dv.setUint32(total - 4, (l * 8) >>> 0);
+    const H = H0.slice(), w = new Uint32Array(64);
+    for (let o = 0; o < total; o += 64) {
+      for (let i = 0; i < 16; i++) w[i] = dv.getUint32(o + i * 4);
+      for (let i = 16; i < 64; i++) {
+        const a = w[i - 15], b = w[i - 2];
+        const s0 = ((a >>> 7) | (a << 25)) ^ ((a >>> 18) | (a << 14)) ^ (a >>> 3);
+        const s1 = ((b >>> 17) | (b << 15)) ^ ((b >>> 19) | (b << 13)) ^ (b >>> 10);
+        w[i] = (w[i - 16] + s0 + w[i - 7] + s1) | 0;
+      }
+      let [a, b, c, d, e, f, g, h] = H;
+      for (let i = 0; i < 64; i++) {
+        const S1 = ((e >>> 6) | (e << 26)) ^ ((e >>> 11) | (e << 21)) ^ ((e >>> 25) | (e << 7));
+        const t1 = (h + S1 + ((e & f) ^ (~e & g)) + K[i] + w[i]) | 0;
+        const S0 = ((a >>> 2) | (a << 30)) ^ ((a >>> 13) | (a << 19)) ^ ((a >>> 22) | (a << 10));
+        const t2 = (S0 + ((a & b) ^ (a & c) ^ (b & c))) | 0;
+        h = g; g = f; f = e; e = (d + t1) | 0; d = c; c = b; b = a; a = (t1 + t2) | 0;
+      }
+      [a, b, c, d, e, f, g, h].forEach((v, i) => (H[i] = (H[i] + v) | 0));
+    }
+    return H.map(x => (x >>> 0).toString(16).padStart(8, '0')).join('');
+  };
+
+  /* ---------- store ---------- */
+  J.load = function () {
+    let s = null;
+    try { s = JSON.parse(localStorage.getItem(KEY)); } catch (e) { s = null; }
+    if (!s || s.version !== 1) { s = J.seed(); }
+    J.state = s; J.runScheduler(); J.save();
+  };
+  J.save = () => { try { localStorage.setItem(KEY, JSON.stringify(J.state)); } catch (e) { /* quota */ } };
+  J.reset = () => { localStorage.removeItem(KEY); location.hash = '#/'; location.reload(); };
+  J.now = () => Date.now() + (J.state.clockDays || 0) * DAY;
+  J.advance = days => { J.state.clockDays = (J.state.clockDays || 0) + days; J.audit('clock.advance', 'demo', '+' + days + ' day(s) (demo clock)'); J.runScheduler(); J.save(); };
+  J.user = id => J.state.users.find(u => u.id === id);
+  J.ms = id => J.state.manuscripts.find(m => m.id === id);
+  J.me = () => (J.state.session ? J.user(J.state.session.userId) : null);
+  let sysActor = null;
+  J.actor = () => sysActor || (J.me() ? { id: J.me().id, role: J.me().role, name: J.me().name } : { id: null, role: 'public', name: 'Public visitor' });
+  J.asSystem = fn => { const p = sysActor; sysActor = { id: null, role: 'system', name: 'System' }; try { return fn(); } finally { sysActor = p; } };
+  J.signIn = id => { J.state.session = { userId: id }; J.audit('auth.signin', id, 'Demo sign-in (no real authentication)'); J.save(); };
+  J.signOut = () => { if (J.me()) J.audit('auth.signout', J.me().id, ''); J.state.session = null; J.save(); };
+
+  /* ---------- policy (RBAC as data, PRD §6) ---------- */
+  const PERMS = {
+    public: ['public.read'],
+    author: ['ms.create', 'ms.track.own', 'ms.withdraw', 'ms.revise', 'file.upload.own', 'proof.approve'],
+    reviewer: ['review.respond', 'review.submit', 'ms.view.assigned'],
+    editor: ['queue.view', 'screen', 'invite', 'decide', 'message', 'production', 'identity.reviewer', 'identity.author', 'extend', 'analytics.own', 'audit.assigned'],
+    eic: ['queue.view', 'queue.view.all', 'screen', 'assign', 'invite', 'decide', 'message', 'production', 'publish', 'identity.reviewer', 'identity.author', 'extend', 'override', 'settings', 'analytics', 'audit.view'],
+    admin: ['users.manage', 'settings', 'analytics', 'audit.view', 'breakglass', 'ms.metadata'],
+    system: ['*']
+  };
+  J.can = (role, perm) => (PERMS[role] || []).includes(perm) || (PERMS[role] || []).includes('*');
+  J.PERMS = PERMS;
+  J.require = (perm) => { const a = J.actor(); if (!J.can(a.role, perm)) throw new Error('Not permitted: your role (' + a.role + ') lacks "' + perm + '".'); };
+
+  /* ---------- audit (append-only, hash-chained) ---------- */
+  const GENESIS = '0'.repeat(64);
+  J.audit = function (action, entity, detail) {
+    const a = J.actor(), log = J.state.audit, prev = log.length ? log[log.length - 1].hash : GENESIS;
+    const e = { seq: log.length + 1, at: J.now(), actorId: a.id, role: a.role, action, entity, detail: detail || '' };
+    e.prev = prev; e.hash = J.sha256(prev + JSON.stringify([e.seq, e.at, e.actorId, e.role, e.action, e.entity, e.detail]));
+    log.push(e); return e;
+  };
+  J.verifyAudit = function (log) {
+    let prev = GENESIS; log = log || J.state.audit;
+    for (const e of log) {
+      const h = J.sha256(prev + JSON.stringify([e.seq, e.at, e.actorId, e.role, e.action, e.entity, e.detail]));
+      if (e.prev !== prev || e.hash !== h) return { ok: false, brokenAt: e.seq };
+      prev = e.hash;
+    }
+    return { ok: true, count: log.length };
+  };
+
+  /* ---------- notifications (simulated email + in-app) ---------- */
+  J.mail = function (toUser, subject, body) {
+    J.state.outbox.push({ at: J.now(), toId: toUser ? toUser.id : null, to: toUser ? toUser.name + ' <demo@invalid>' : 'editorial office', subject, body });
+    if (toUser) J.state.notifications.push({ id: 'n' + J.state.notifications.length + '-' + J.now(), userId: toUser.id, at: J.now(), text: subject, read: false });
+  };
+  const eicUser = () => J.state.users.find(u => u.role === 'eic');
+
+  /* ---------- manuscript state machine (PRD §4.1) ---------- */
+  const E = ['editor', 'eic'];
+  const TRANS = {
+    DRAFT: { SUBMITTED: ['author'] },
+    SUBMITTED: { TECHNICAL_CHECK: ['system'] },
+    TECHNICAL_CHECK: { EDITORIAL_SCREENING: E, DRAFT: E },
+    EDITORIAL_SCREENING: { EDITOR_ASSIGNED: ['eic'], REJECTED: E },
+    EDITOR_ASSIGNED: { REVIEWERS_INVITED: E, REJECTED: E },
+    REVIEWERS_INVITED: { IN_REVIEW: ['system'] },
+    IN_REVIEW: { DECISION_PENDING: ['system', 'editor', 'eic'] },
+    DECISION_PENDING: { ACCEPTED: E, MINOR_REVISION: E, MAJOR_REVISION: E, REJECTED: E },
+    MINOR_REVISION: { REVISION_SUBMITTED: ['author'] },
+    MAJOR_REVISION: { REVISION_SUBMITTED: ['author'] },
+    REVISION_SUBMITTED: { REVIEWERS_INVITED: E, DECISION_PENDING: E },
+    ACCEPTED: { IN_PRODUCTION: E },
+    IN_PRODUCTION: { PROOFING: E },
+    PROOFING: { SCHEDULED: E },
+    SCHEDULED: { PUBLISHED: ['eic'] }
+  };
+  const WITHDRAWABLE = ['SUBMITTED', 'TECHNICAL_CHECK', 'EDITORIAL_SCREENING', 'EDITOR_ASSIGNED', 'REVIEWERS_INVITED', 'IN_REVIEW', 'DECISION_PENDING', 'MINOR_REVISION', 'MAJOR_REVISION', 'REVISION_SUBMITTED'];
+  WITHDRAWABLE.forEach(s => (TRANS[s] = Object.assign({}, TRANS[s], { WITHDRAWN: ['author'] })));
+  J.TRANS = TRANS;
+  J.STATE_LABEL = {
+    DRAFT: 'Draft', SUBMITTED: 'Submitted', TECHNICAL_CHECK: 'Technical check', EDITORIAL_SCREENING: 'Editorial screening',
+    EDITOR_ASSIGNED: 'Editor assigned', REVIEWERS_INVITED: 'Reviewers invited', IN_REVIEW: 'Under review', DECISION_PENDING: 'Decision pending',
+    MINOR_REVISION: 'Minor revision required', MAJOR_REVISION: 'Major revision required', REVISION_SUBMITTED: 'Revision submitted',
+    ACCEPTED: 'Accepted', IN_PRODUCTION: 'In production', PROOFING: 'Proofing', SCHEDULED: 'Scheduled', PUBLISHED: 'Published',
+    REJECTED: 'Rejected', WITHDRAWN: 'Withdrawn'
+  };
+  J.TERMINAL = ['PUBLISHED', 'REJECTED', 'WITHDRAWN'];
+  const MILESTONE = { SUBMITTED: 'received', EDITOR_ASSIGNED: 'assigned', REVIEWERS_INVITED: 'invited', IN_REVIEW: 'review', ACCEPTED: 'decision', MINOR_REVISION: 'decision', MAJOR_REVISION: 'decision', REJECTED: 'decision', PUBLISHED: 'published' };
+
+  /* The ONLY way to change manuscript.state: role-guarded, writes timeline + audit together. */
+  J.transition = function (ms, to, note) {
+    const a = J.actor(), allowed = (TRANS[ms.state] || {})[to];
+    if (!allowed) throw new Error('Illegal transition ' + ms.state + ' → ' + to);
+    if (a.role !== 'system' && !allowed.includes(a.role)) throw new Error('Role "' + a.role + '" may not move a manuscript from ' + J.STATE_LABEL[ms.state] + ' to ' + J.STATE_LABEL[to] + '.');
+    const from = ms.state, at = J.now();
+    ms.state = to; ms.stateAt = at;
+    ms.timeline.push({ at, from, to, role: a.role, actorId: a.id, note: note || '' });
+    const m = MILESTONE[to]; if (m && !(ms.milestones || (ms.milestones = {}))[m]) ms.milestones[m] = at;
+    if (to === 'MINOR_REVISION' || to === 'MAJOR_REVISION') ms.milestones.decision = ms.milestones.decision || at;
+    J.audit('state.transition', ms.tracking || ms.id, from + ' → ' + to + (note ? ' — ' + note : ''));
+    return ms;
+  };
+  J.sys = (ms, to, note) => J.asSystem(() => J.transition(ms, to, note));
+
+  /* ---------- 7-step tracker (PRD §4.2) ---------- */
+  J.STEPS = ['Submission received', 'Initial screening completed', 'Editor assigned', 'Reviewers invited', 'Peer review', 'Editorial decision', 'Publication'];
+  const DONE = { DRAFT: 0, SUBMITTED: 1, TECHNICAL_CHECK: 1, EDITORIAL_SCREENING: 1, EDITOR_ASSIGNED: 3, REVIEWERS_INVITED: 3, IN_REVIEW: 4, DECISION_PENDING: 5, REVISION_SUBMITTED: 5, MINOR_REVISION: 6, MAJOR_REVISION: 6, ACCEPTED: 6, IN_PRODUCTION: 6, PROOFING: 6, SCHEDULED: 6, PUBLISHED: 7, REJECTED: 6, WITHDRAWN: 0 };
+  J.stepInfo = function (ms) {
+    const done = DONE[ms.state] || 0, m = ms.milestones || {};
+    const times = [m.received, ms.screening && ms.screening.passedAt, m.assigned, m.invited, m.review, m.decision, m.published];
+    return J.STEPS.map((label, i) => ({ label, status: i < done ? 'done' : i === done && !J.TERMINAL.includes(ms.state) ? 'current' : 'pending', at: i < done ? times[i] : null }));
+  };
+
+  /* ---------- deadlines, reminders and escalation (PRD §8) ---------- */
+  J.dueItems = function (ms) {
+    const d = J.state.settings.deadlines, out = [], ex = ms.extensions || {};
+    const add = (k, label, ownerRole, ownerId, start, days) => out.push({ key: ms.id + ':' + k, short: k, label, ownerRole, ownerId, dueAt: start + (days + ((ex[k] || {}).days || 0)) * DAY, startAt: start, days: days + ((ex[k] || {}).days || 0), msId: ms.id });
+    if (ms.state === 'TECHNICAL_CHECK' || ms.state === 'EDITORIAL_SCREENING') {
+      if (ms.screening && ms.screening.passedAt) add('assign', 'Editor assignment', 'eic', null, ms.screening.passedAt, d.assign);
+      else add('screening', 'Initial editorial screening', 'editor', ms.editorId, (ms.milestones && ms.milestones.received) || ms.stateAt, d.screening);
+    }
+    if (ms.state === 'DECISION_PENDING') add('decision', 'Final editorial decision', 'editor', ms.editorId, ms.stateAt, d.decision);
+    if (ms.state === 'MINOR_REVISION') add('revision', 'Minor revision (author)', 'author', ms.submitterId, ms.stateAt, d.minor);
+    if (ms.state === 'MAJOR_REVISION') add('revision', 'Major revision (author)', 'author', ms.submitterId, ms.stateAt, d.major);
+    if (ms.state === 'IN_PRODUCTION' || ms.state === 'PROOFING') add('production', 'Copyediting and production', 'editor', ms.editorId, ms.stateAt, d.production);
+    ms.reviews.filter(r => r.round === ms.round).forEach(r => {
+      if (r.status === 'invited') add('inv-' + r.id, 'Reviewer invitation response', 'reviewer', r.reviewerId, r.invitedAt, d.invite);
+      if (r.status === 'accepted') add('rev-' + r.id, 'Peer review completion', 'reviewer', r.reviewerId, r.acceptedAt, d.review);
+    });
+    return out;
+  };
+  J.itemStatus = function (it, now) {
+    now = now || J.now(); const diff = (now - it.dueAt) / DAY;
+    if (diff >= 7) return { code: 'escalated', label: 'Overdue ' + Math.floor(diff) + 'd · escalated to EiC', level: 'red' };
+    if (diff >= 0) return { code: 'overdue', label: diff < 1 ? 'Due today / overdue' : 'Overdue ' + Math.floor(diff) + 'd', level: 'amber' };
+    if (diff >= -3) return { code: 'soon', label: 'Due in ' + Math.ceil(-diff) + 'd', level: 'amber' };
+    return { code: 'ok', label: 'Due in ' + Math.ceil(-diff) + 'd', level: 'green' };
+  };
+  const LADDER = [['T-3', -3], ['T', 0], ['T+1', 1], ['T+3', 3], ['T+7', 7]];
+  J.runScheduler = function () {
+    J.asSystem(() => {
+      const now = J.now();
+      J.state.manuscripts.forEach(ms => {
+        if (J.TERMINAL.includes(ms.state) || ms.state === 'DRAFT') return;
+        ms.reminders = ms.reminders || {};
+        // auto-expire unanswered reviewer invitations at T
+        ms.reviews.filter(r => r.round === ms.round && r.status === 'invited').forEach(r => {
+          const it = J.dueItems(ms).find(i => i.short === 'inv-' + r.id);
+          if (it && now >= it.dueAt) {
+            r.status = 'expired'; r.respondedAt = now; J.audit('review.invite.expired', ms.tracking, 'Invitation expired automatically (no response)');
+            const ed = J.user(ms.editorId) || eicUser(); J.mail(ed, 'Reviewer invitation expired — ' + ms.tracking, 'An invitation received no response by its deadline and has expired. Please invite the next candidate.');
+            J.reconcile(ms);
+          }
+        });
+        J.dueItems(ms).forEach(it => {
+          LADDER.forEach(([step, off]) => {
+            const rk = it.key + '|' + step;
+            if (now >= it.dueAt + off * DAY && !ms.reminders[rk]) {
+              ms.reminders[rk] = now;
+              const owner = it.ownerId ? J.user(it.ownerId) : null, ed = J.user(ms.editorId), eic = eicUser();
+              let to = owner || eic;
+              if (step === 'T+3') to = ed && it.ownerRole !== 'editor' ? ed : eic;
+              if (step === 'T+7') to = eic;
+              const subj = (step === 'T-3' ? 'Reminder: ' : step === 'T' ? 'Due today: ' : step === 'T+1' ? 'Overdue: ' : step === 'T+3' ? 'Overdue 3 days (editor notified): ' : 'ESCALATION to Editor-in-Chief: ') + it.label + ' — ' + ms.tracking;
+              J.mail(to, subj, 'Item: ' + it.label + '\nDue: ' + new Date(it.dueAt).toISOString().slice(0, 10) + '\nLadder step: ' + step + '\n(Simulated email — no real message is sent.)');
+              J.audit('reminder.sent', ms.tracking, step + ' · ' + it.label + ' → ' + (to ? to.name : 'office'));
+            }
+          });
+        });
+      });
+    });
+  };
+
+  /* ---------- review engine ---------- */
+  J.reconcile = function (ms) {
+    J.asSystem(() => {
+      const rs = ms.reviews.filter(r => r.round === ms.round);
+      const acc = rs.filter(r => r.status === 'accepted' || r.status === 'submitted').length;
+      const pend = rs.filter(r => r.status === 'invited').length, open = rs.filter(r => r.status === 'accepted').length, sub = rs.filter(r => r.status === 'submitted').length;
+      if (ms.state === 'REVIEWERS_INVITED' && (acc >= 2 || (pend === 0 && acc >= 1))) J.transition(ms, 'IN_REVIEW', 'Reviewers confirmed');
+      if (ms.state === 'IN_REVIEW' && open === 0 && pend === 0 && sub >= 1) J.transition(ms, 'DECISION_PENDING', 'All reports received');
+    });
+  };
+  const norm = s => (s || '').trim().toLowerCase();
+  J.activeReviews = id => J.state.manuscripts.reduce((n, m) => n + m.reviews.filter(r => r.reviewerId === id && (r.status === 'accepted' || r.status === 'invited') && !J.TERMINAL.includes(m.state)).length, 0);
+  J.coiCheck = function (ms, rv) {
+    const issues = [];
+    if (ms.authors.some(a => norm(a.affiliation) && norm(a.affiliation) === norm(rv.affiliation))) issues.push('Same institution as an author (' + rv.affiliation + ')');
+    if (ms.authors.some(a => norm(a.name) === norm(rv.name))) issues.push('Reviewer is listed as an author');
+    if (ms.submitterId === rv.id) issues.push('Reviewer is the submitter');
+    if ((ms.excludedReviewers || '').toLowerCase().includes(norm(rv.name))) issues.push('Author asked to exclude this reviewer');
+    if (ms.reviews.some(r => r.reviewerId === rv.id && r.round === ms.round && ['invited', 'accepted', 'submitted'].includes(r.status))) issues.push('Already invited in this round');
+    if (J.activeReviews(rv.id) >= J.config.limits.reviewerCap) issues.push('Workload cap reached (' + J.config.limits.reviewerCap + ' active reviews)');
+    return issues;
+  };
+  J.invite = function (ms, reviewerId) {
+    J.require('invite');
+    if (!['EDITOR_ASSIGNED', 'REVIEWERS_INVITED', 'IN_REVIEW'].includes(ms.state)) throw new Error('Reviewers can be invited only after an editor is assigned and before a decision.');
+    const rv = J.user(reviewerId), issues = J.coiCheck(ms, rv);
+    if (issues.length) throw new Error('Invitation blocked: ' + issues.join('; '));
+    const r = { id: 'rv' + J.now() + Math.floor(Math.random() * 1e4), round: ms.round, reviewerId, status: 'invited', invitedAt: J.now() };
+    ms.reviews.push(r); J.audit('review.invite', ms.tracking, 'Invited reviewer ' + rv.name);
+    J.mail(rv, 'Invitation to review ' + ms.tracking, 'You are invited to review a manuscript for ' + J.config.journal.short + '. Please respond within ' + J.state.settings.deadlines.invite + ' days.');
+    if (ms.state === 'EDITOR_ASSIGNED') J.transition(ms, 'REVIEWERS_INVITED', 'First invitation sent');
+    return r;
+  };
+  J.respond = function (rid, accept, reason) {
+    const ms = J.state.manuscripts.find(m => m.reviews.some(r => r.id === rid)), r = ms.reviews.find(x => x.id === rid);
+    J.require('review.respond');
+    if (r.reviewerId !== J.actor().id) throw new Error('This invitation belongs to another reviewer.');
+    if (r.status !== 'invited') throw new Error('This invitation is no longer open.');
+    r.status = accept ? 'accepted' : 'declined'; r.respondedAt = J.now(); if (accept) r.acceptedAt = r.respondedAt; else r.declineReason = reason || '';
+    J.audit(accept ? 'review.accept' : 'review.decline', ms.tracking, accept ? 'Reviewer accepted' : 'Reviewer declined: ' + (reason || 'no reason'));
+    J.reconcile(ms); return ms;
+  };
+  J.submitReview = function (rid, report) {
+    const ms = J.state.manuscripts.find(m => m.reviews.some(r => r.id === rid)), r = ms.reviews.find(x => x.id === rid);
+    J.require('review.submit');
+    if (r.reviewerId !== J.actor().id) throw new Error('This assignment belongs to another reviewer.');
+    if (r.status !== 'accepted') throw new Error('Accept the invitation before submitting a report.');
+    if (!report.toAuthor || report.toAuthor.trim().length < 20) throw new Error('Comments to the author are required (at least a few sentences).');
+    if (!report.rec) throw new Error('Choose a recommendation.');
+    r.report = report; r.status = 'submitted'; r.submittedAt = J.now();
+    J.audit('review.submit', ms.tracking, 'Report submitted (recommendation: ' + report.rec + ')');
+    const ed = J.user(ms.editorId); if (ed) J.mail(ed, 'Review report received — ' + ms.tracking, 'A reviewer report has been submitted.');
+    J.reconcile(ms); return ms;
+  };
+
+  /* ---------- submission ---------- */
+  J.newDraft = function () {
+    J.require('ms.create');
+    const me = J.me(), id = 'm' + J.now() + Math.floor(Math.random() * 1e4);
+    const ms = { id, tracking: null, title: '', abstract: '', keywords: [], subject: '', jel: '', funding: '', authors: [{ name: me.name, affiliation: me.affiliation, orcid: me.orcid || '', email: me.email, corresponding: true }], submitterId: me.id, state: 'DRAFT', stateAt: J.now(), round: 1, editorId: null, files: [], declarations: {}, suggestedReviewers: '', excludedReviewers: '', reviews: [], decisions: [], timeline: [], milestones: {}, extensions: {}, reminders: {}, messages: [], production: {}, wizardStep: 1, createdAt: J.now() };
+    J.state.manuscripts.push(ms); J.audit('ms.draft.create', id, 'Draft created'); J.save(); return ms;
+  };
+  J.DECLS = [['originality', 'The work is original, not under consideration elsewhere, and not previously published.'], ['ethics', 'Ethical approval was obtained where required (or is not applicable).'], ['coi', 'All conflicts of interest are declared (or there are none).'], ['funding', 'All funding sources are declared (or there are none).'], ['data', 'A data availability statement is included in the manuscript.'], ['ai', 'Any use of AI tools in preparing the work is disclosed in the manuscript.'], ['consent', 'All authors have consented to this submission.']];
+  J.validateSubmission = function (ms) {
+    const p = [];
+    if (!ms.title.trim()) p.push('Title is required.');
+    if (ms.abstract.trim().length < 50) p.push('Abstract must be at least 50 characters.');
+    if (ms.keywords.length < 3) p.push('Provide at least 3 keywords.');
+    if (!ms.subject) p.push('Choose a subject area.');
+    if (!ms.authors.length || ms.authors.some(a => !a.name.trim() || !a.affiliation.trim())) p.push('Every author needs a name and an affiliation.');
+    if (!ms.authors.some(a => a.corresponding)) p.push('Mark a corresponding author.');
+    if (!ms.files.some(f => f.kind === 'manuscript')) p.push('Upload the anonymised manuscript.');
+    J.DECLS.forEach(([k, t]) => { if (!ms.declarations[k]) p.push('Declaration not confirmed: ' + t); });
+    return p;
+  };
+  J.anonymityWarnings = function (ms) {
+    const w = [], f = ms.files.filter(x => x.kind === 'manuscript').pop();
+    const names = ms.authors.flatMap(a => a.name.split(/\s+/).filter(t => t.length > 3));
+    const hay = [['title', ms.title], ['abstract', ms.abstract], f ? ['file name', f.name] : null].filter(Boolean);
+    hay.forEach(([where, text]) => names.forEach(n => { if (text.toLowerCase().includes(n.toLowerCase())) w.push('Possible author name "' + n + '" found in the ' + where + '.'); }));
+    return [...new Set(w)];
+  };
+  J.submit = function (ms) {
+    J.require('ms.create'); if (ms.state !== 'DRAFT') throw new Error('Only drafts can be submitted.');
+    const p = J.validateSubmission(ms); if (p.length) throw new Error(p[0] + (p.length > 1 ? ' (+' + (p.length - 1) + ' more)' : ''));
+    const y = new Date(J.now()).getUTCFullYear(), n = (J.state.seq[y] || 0) + 1; J.state.seq[y] = n;
+    ms.tracking = J.config.journal.code + '-' + y + '-' + String(n).padStart(5, '0');
+    J.transition(ms, 'SUBMITTED', 'Submitted by author'); ms.submittedAt = J.now();
+    J.sys(ms, 'TECHNICAL_CHECK', 'Automatic acknowledgement and file checks queued');
+    J.mail(J.me(), 'Submission received — ' + ms.tracking, 'Thank you. Your manuscript "' + ms.title + '" was received. Track it at any time in the Author Portal.');
+    J.autoTechCheck(ms); J.save(); return ms;
+  };
+  J.addFile = function (ms, f) {
+    J.require('file.upload.own');
+    const ext = (f.name.split('.').pop() || '').toLowerCase();
+    if (!J.config.limits.allowedExt.includes(ext)) throw new Error('File type ".' + ext + '" is not allowed (allowed: ' + J.config.limits.allowedExt.join(', ') + ').');
+    if (f.size > J.config.limits.maxFileMB * 1048576) throw new Error('File exceeds ' + J.config.limits.maxFileMB + ' MB.');
+    const version = ms.files.filter(x => x.kind === f.kind).length + 1;
+    const rec = { id: 'f' + J.now() + Math.floor(Math.random() * 1e4), name: f.name, size: f.size, kind: f.kind, sha256: f.sha256, version, uploadedAt: J.now(), by: J.actor().id, round: f.round || ms.round, note: f.note || '' };
+    ms.files.push(rec); J.audit('file.upload', ms.tracking || ms.id, f.kind + ' v' + version + ' · ' + f.name + ' · sha256 ' + f.sha256.slice(0, 12) + '…'); return rec;
+  };
+  J.withdraw = function (ms, reason) {
+    J.require('ms.withdraw'); if (!reason || !reason.trim()) throw new Error('A reason is required to withdraw.');
+    J.transition(ms, 'WITHDRAWN', reason); ms.reviews.forEach(r => { if (r.status === 'invited' || r.status === 'accepted') r.status = 'cancelled'; });
+  };
+  J.submitRevision = function (ms, response) {
+    J.require('ms.revise'); if (!response || response.trim().length < 20) throw new Error('Please write a response to the reviewers/editor (a few sentences).');
+    if (!ms.files.some(f => f.round === ms.round + 1 && f.kind === 'manuscript')) throw new Error('Upload the revised manuscript first.');
+    ms.responses = ms.responses || []; ms.responses.push({ round: ms.round, at: J.now(), text: response });
+    J.transition(ms, 'REVISION_SUBMITTED', 'Revised manuscript and response uploaded');
+  };
+
+  /* ---------- editorial ---------- */
+  J.screen = function (ms, c) {
+    J.require('screen');
+    if (!['TECHNICAL_CHECK', 'EDITORIAL_SCREENING'].includes(ms.state)) throw new Error('Manuscript is not in screening.');
+    ms.screening = Object.assign(ms.screening || {}, c);
+    if (ms.state === 'TECHNICAL_CHECK') J.transition(ms, 'EDITORIAL_SCREENING', 'Technical check passed');
+    ms.screening.passedAt = J.now(); J.audit('ms.screening', ms.tracking, 'Screening passed (similarity ' + (c.similarity === '' ? 'n/a' : c.similarity + '%') + ')');
+  };
+  J.assignEditor = function (ms, editorId) {
+    J.require('assign'); if (ms.state !== 'EDITORIAL_SCREENING' || !(ms.screening && ms.screening.passedAt)) throw new Error('Complete screening before assigning an editor.');
+    const ed = J.user(editorId);
+    if (ms.authors.some(a => norm(a.affiliation) === norm(ed.affiliation))) throw new Error('Conflict of interest: ' + ed.name + ' shares an institution with an author. Choose another editor.');
+    ms.editorId = editorId; J.transition(ms, 'EDITOR_ASSIGNED', 'Assigned to ' + ed.name);
+    J.mail(ed, 'Manuscript assigned — ' + ms.tracking, 'You have been assigned as handling editor.');
+  };
+  J.deskReject = function (ms, reason) {
+    if (!reason || !reason.trim()) throw new Error('A reason is required.');
+    J.transition(ms, 'REJECTED', 'Desk rejection: ' + reason); ms.decisions.push({ round: 0, type: 'DESK_REJECT', letter: reason, at: J.now(), by: J.actor().id });
+    J.mail(J.user(ms.submitterId), 'Decision on ' + ms.tracking, reason);
+  };
+  J.returnToAuthor = function (ms, reason) { if (!reason.trim()) throw new Error('Explain what the author must fix.'); J.transition(ms, 'DRAFT', 'Returned to author: ' + reason); ms.returnedReason = reason; J.mail(J.user(ms.submitterId), 'Action needed on ' + ms.tracking, reason); };
+  J.decide = function (ms, type, letter) {
+    J.require('decide'); if (!letter || letter.trim().length < 20) throw new Error('A decision letter is required.');
+    const map = { accept: 'ACCEPTED', minor: 'MINOR_REVISION', major: 'MAJOR_REVISION', reject: 'REJECTED' }; if (!map[type]) throw new Error('Unknown decision.');
+    J.transition(ms, map[type], 'Decision: ' + type);
+    ms.decisions.push({ round: ms.round, type, letter, at: J.now(), by: J.actor().id });
+    J.mail(J.user(ms.submitterId), 'Decision on ' + ms.tracking + ': ' + J.STATE_LABEL[map[type]], letter);
+    if (type === 'accept' && J.state.settings.automation.autoProduction) J.sys(ms, 'IN_PRODUCTION', 'Automatic: production started after acceptance');
+  };
+  J.startReReview = function (ms) {
+    J.require('decide'); if (ms.state !== 'REVISION_SUBMITTED') throw new Error('No revision to re-review.');
+    const prev = ms.reviews.filter(r => r.round === ms.round && r.status === 'submitted').map(r => r.reviewerId);
+    ms.round += 1; J.transition(ms, 'REVIEWERS_INVITED', 'Round ' + ms.round + ' re-review');
+    prev.forEach(id => { const rv = J.user(id); ms.reviews.push({ id: 'rv' + J.now() + id, round: ms.round, reviewerId: id, status: 'invited', invitedAt: J.now() }); J.mail(rv, 'Re-review invitation — ' + ms.tracking, 'A revised manuscript is ready for your re-review.'); });
+  };
+  J.extend = function (ms, short, days, reason) { J.require('extend'); if (!reason || !reason.trim()) throw new Error('A reason is required for an extension.'); ms.extensions[short] = { days: ((ms.extensions[short] || {}).days || 0) + days, reason }; J.audit('deadline.extend', ms.tracking, short + ' +' + days + 'd — ' + reason); };
+  J.message = function (ms, text) { J.require('message'); if (!text.trim()) throw new Error('Message is empty.'); ms.messages.push({ at: J.now(), by: J.actor().id, text }); J.mail(J.user(ms.submitterId), 'Message from the editorial office — ' + ms.tracking, text); J.audit('correspondence.send', ms.tracking, 'Message to author'); };
+  J.production = function (ms, step) {
+    J.require('production');
+    if (step === 'start') J.transition(ms, 'IN_PRODUCTION', 'Production started');
+    if (step === 'proof') { ms.production.copyedited = J.now(); J.transition(ms, 'PROOFING', 'Copyedit complete; proofs sent to author'); J.mail(J.user(ms.submitterId), 'Proofs ready — ' + ms.tracking, 'Please review and approve your proofs.'); }
+    if (step === 'schedule') { if (!ms.production.proofApproved) throw new Error('The author has not approved the proofs yet.'); J.transition(ms, 'SCHEDULED', 'Scheduled for issue'); }
+  };
+  J.approveProof = function (ms) { J.require('proof.approve'); if (ms.state !== 'PROOFING') throw new Error('Not in proofing.'); ms.production.proofApproved = J.now(); J.audit('proof.approve', ms.tracking, 'Author approved proofs'); J.autoPublish(ms); };
+  J.publish = function (ms, issueId) {
+    J.require('publish'); const issue = J.state.issues.find(i => i.id === issueId); if (!issue) throw new Error('Choose an issue.');
+    J.transition(ms, 'PUBLISHED', 'Published in ' + issue.label);
+    const art = { id: 'a' + J.now(), msId: ms.id, title: ms.title, abstract: ms.abstract, keywords: ms.keywords, subject: ms.subject, authors: ms.authors.map(a => ({ name: a.name, affiliation: a.affiliation, orcid: a.orcid })), issueId, publishedAt: J.now(), doi: null, views: 0, sample: !!ms.sample };
+    J.state.articles.push(art); ms.articleId = art.id; return art;
+  };
+
+
+  /* ---------- registration (simulated email verification; NO passwords are collected or stored in this prototype) ---------- */
+  J.orcidValid = function (v) {
+    if (!/^\d{4}-\d{4}-\d{4}-\d{3}[\dX]$/.test(v)) return false;
+    const d = v.replace(/-/g, ''); let t = 0; for (let i = 0; i < 15; i++) t = (t + +d[i]) * 2;
+    const c = (12 - (t % 11)) % 11; return d[15] === (c === 10 ? 'X' : String(c));
+  };
+  J.register = function (f) {
+    const email = (f.email || '').trim().toLowerCase();
+    if (!f.name || f.name.trim().length < 3) throw new Error('Enter your full name.');
+    if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)) throw new Error('Enter a valid email address.');
+    if (J.state.users.some(u => (u.email || '').toLowerCase() === email)) throw new Error('An account with this email already exists (the production system would not reveal this).');
+    if (!f.affiliation || !f.affiliation.trim()) throw new Error('Institutional affiliation is required.');
+    if (f.orcid && !J.orcidValid(f.orcid.trim())) throw new Error('ORCID iD is not valid (format 0000-0000-0000-0000 with a correct check digit).');
+    if (!f.agree) throw new Error('Please accept the privacy and publication-ethics terms.');
+    const role = f.role === 'reviewer' ? 'reviewer' : 'author', id = 'u' + J.now() + Math.floor(Math.random() * 1e4);
+    const u = { id, role, name: f.name.trim(), email, affiliation: f.affiliation.trim(), orcid: (f.orcid || '').trim(), keywords: (f.keywords || '').split(',').map(x => x.trim()).filter(Boolean), verified: false, token: J.sha256(id + J.now()).slice(0, 24), registeredAt: J.now() };
+    J.state.users.push(u);
+    J.asSystem(() => { J.audit('auth.register', id, 'Account created (' + role + '), awaiting email verification'); J.mail(u, 'Verify your email for ' + J.config.journal.short, 'Welcome. Open this link to verify your address: #/verify/' + u.token); });
+    J.save(); return u;
+  };
+  J.verifyEmail = function (token) {
+    const u = J.state.users.find(x => x.token && x.token === token);
+    if (!u) throw new Error('This verification link is invalid or has already been used.');
+    u.verified = true; u.token = null; J.state.session = { userId: u.id };
+    J.audit('auth.verify', u.id, 'Email verified; signed in'); J.save(); return u;
+  };
+
+  /* ---------- automation (administrative steps only; editorial judgement stays human) ---------- */
+  J.autoTechCheck = function (ms) {
+    if (!J.state.settings.automation.autoScreen || ms.state !== 'TECHNICAL_CHECK') return;
+    const checks = [], hold = [];
+    const ok = (label, pass, detail) => { checks.push({ label, pass, detail }); if (!pass) hold.push(label + (detail ? ': ' + detail : '')); };
+    ok('Required files present', ms.files.some(f => f.kind === 'manuscript'));
+    ok('File types and sizes valid', ms.files.every(f => J.config.limits.allowedExt.includes((f.name.split('.').pop() || '').toLowerCase())));
+    ok('Declarations complete', J.DECLS.every(([k]) => ms.declarations[k]));
+    const aw = J.anonymityWarnings(ms); ok('Anonymisation (basic text check)', aw.length === 0, aw[0] || '');
+    const sc = J.scopeCheck(ms); ok('Within journal scope (keyword check, advisory)', !sc.flag, sc.flag ? 'few scope terms matched' : '');
+    checks.push({ label: 'Similarity screening', pass: null, detail: 'STUB — no similarity service connected (decision D1); editor records the result manually' });
+    checks.push({ label: 'Virus scan', pass: null, detail: 'STUB — no scanner in the prototype' });
+    ms.techCheck = { at: J.now(), checks, hold };
+    J.audit('automation.techcheck', ms.tracking, hold.length ? 'Held for editor: ' + hold.join('; ') : 'All automated checks passed');
+    if (!hold.length) J.sys(ms, 'EDITORIAL_SCREENING', 'Automatic: technical checks passed');
+    else { const eic = J.state.users.find(u => u.role === 'eic'); J.mail(eic, 'Automated checks flagged ' + ms.tracking, hold.join('\n')); }
+  };
+  J.openIssue = () => J.state.issues.find(i => i.status !== 'published');
+  J.autoPublish = function (ms) {
+    if (!J.state.settings.automation.autoPublish || ms.state !== 'PROOFING' || !ms.production.proofApproved) return;
+    const iss = J.openIssue(); if (!iss) return;
+    J.asSystem(() => { J.transition(ms, 'SCHEDULED', 'Automatic: proofs approved; scheduled into ' + iss.label); J.publish(ms, iss.id); J.audit('automation.publish', ms.tracking, 'Published automatically under the EiC-configured policy'); const u = J.user(ms.submitterId); J.mail(u, 'Your article is published — ' + ms.tracking, 'Your article is now online.'); });
+  };
+  J.suggestEditor = function (ms) {
+    const load = id => J.state.manuscripts.filter(m => m.editorId === id && !J.TERMINAL.includes(m.state)).length;
+    const norm = x => (x || '').trim().toLowerCase();
+    return J.state.users.filter(u => u.role === 'editor' && !ms.authors.some(a => norm(a.affiliation) === norm(u.affiliation))).sort((a, b) => load(a.id) - load(b.id))[0] || null;
+  };
+  J.autoInvite = function (ms, n) {
+    J.require('invite'); let sent = 0;
+    for (const s of J.suggestReviewers(ms)) { if (sent >= (n || 2)) break; if (s.coi.length) continue; J.invite(ms, s.rv.id); sent++; }
+    if (!sent) throw new Error('No eligible reviewer found (all blocked by conflicts or workload).');
+    return sent;
+  };
+  J.setting = (path, v) => { J.require('settings'); const k = path.split('.'); let o = J.state.settings; k.slice(0, -1).forEach(x => (o = o[x])); o[k.pop()] = v; J.audit('settings.change', 'settings', path + ' = ' + v); };
+
+  /* ---------- AI-assisted (advisory only, runs locally; PRD §10) ---------- */
+  J.tokens = s => (s || '').toLowerCase().split(/[^a-z]+/).filter(t => t.length > 3);
+  J.suggestReviewers = function (ms) {
+    const bag = new Set(J.tokens([ms.title, ms.abstract, ms.keywords.join(' '), ms.subject].join(' ')));
+    const res = J.state.users.filter(u => u.role === 'reviewer').map(rv => {
+      const matched = [...new Set(rv.keywords.filter(k => J.tokens(k).some(t => bag.has(t))))];
+      return { rv, score: matched.length, matched, coi: J.coiCheck(ms, rv), load: J.activeReviews(rv.id) };
+    }).sort((a, b) => b.score - a.score);
+    J.state.aiLog.push({ at: J.now(), purpose: 'reviewer-matching', model: 'local keyword overlap (no external service)', ms: ms.tracking, by: J.actor().id });
+    J.audit('ai.invoke', ms.tracking, 'Reviewer matching (local, advisory)');
+    return res;
+  };
+  J.scopeCheck = function (ms) {
+    const text = (ms.title + ' ' + ms.abstract + ' ' + ms.keywords.join(' ')).toLowerCase();
+    const hits = J.config.journal.scope.filter(k => text.includes(k));
+    return { hits, flag: hits.length < 2 };
+  };
+
+  /* ---------- views of data respecting the identity firewall (PRD §7) ---------- */
+  J.authorView = function (ms) {
+    const cur = ms.reviews.filter(r => r.round === ms.round);
+    return {
+      reviewersAssigned: cur.filter(r => ['accepted', 'submitted'].includes(r.status)).length,
+      invitationsPending: cur.filter(r => r.status === 'invited').length,
+      reportsReceived: cur.filter(r => r.status === 'submitted').length,
+      daysInReview: ms.milestones && ms.milestones.review && ['IN_REVIEW', 'DECISION_PENDING'].includes(ms.state) ? Math.floor((J.now() - ms.milestones.review) / DAY) : null
+    };
+  };
+  J.visibleMs = function (user) {
+    const all = J.state.manuscripts;
+    if (!user) return [];
+    if (user.role === 'author') return all.filter(m => m.submitterId === user.id);
+    if (user.role === 'reviewer') return all.filter(m => m.reviews.some(r => r.reviewerId === user.id));
+    if (user.role === 'editor') return all.filter(m => m.state !== 'DRAFT' && (m.editorId === user.id || (!m.editorId && ['TECHNICAL_CHECK', 'EDITORIAL_SCREENING'].includes(m.state))));
+    if (user.role === 'eic') return all.filter(m => m.state !== 'DRAFT');
+    if (user.role === 'admin') return all.filter(m => m.state !== 'DRAFT');
+    return [];
+  };
+
+  /* ---------- analytics ---------- */
+  const median = a => { if (!a.length) return null; const s = a.slice().sort((x, y) => x - y), m = s.length >> 1; return s.length % 2 ? s[m] : (s[m - 1] + s[m]) / 2; };
+  J.stats = function () {
+    const ms = J.state.manuscripts.filter(m => m.state !== 'DRAFT'), now = J.now();
+    const accepted = ms.filter(m => ['ACCEPTED', 'IN_PRODUCTION', 'PROOFING', 'SCHEDULED', 'PUBLISHED'].includes(m.state)).length;
+    const rejected = ms.filter(m => m.state === 'REJECTED').length, desk = ms.filter(m => m.decisions.some(d => d.type === 'DESK_REJECT')).length;
+    const decided = accepted + rejected;
+    const firstDec = ms.map(m => { const t = m.timeline.find(e => ['ACCEPTED', 'MINOR_REVISION', 'MAJOR_REVISION', 'REJECTED'].includes(e.to)); const s = m.timeline.find(e => e.to === 'SUBMITTED'); return t && s ? (t.at - s.at) / DAY : null; }).filter(x => x != null);
+    const stage = {};
+    ms.forEach(m => m.timeline.forEach((e, i) => { const next = m.timeline[i + 1]; const end = next ? next.at : J.TERMINAL.includes(m.state) ? null : now; if (end == null) return; (stage[e.to] = stage[e.to] || []).push((end - e.at) / DAY); }));
+    const stageAvg = Object.keys(stage).map(k => ({ state: k, avg: stage[k].reduce((a, b) => a + b, 0) / stage[k].length, n: stage[k].length }));
+    const items = ms.filter(m => !J.TERMINAL.includes(m.state)).flatMap(m => J.dueItems(m).map(i => Object.assign({}, i, { ms: m, st: J.itemStatus(i, now) })));
+    const byMonth = {}; ms.forEach(m => { const t = m.milestones && m.milestones.received; if (!t) return; const d = new Date(t), k = d.getUTCFullYear() + '-' + String(d.getUTCMonth() + 1).padStart(2, '0'); byMonth[k] = (byMonth[k] || 0) + 1; });
+    const byEditor = {}; ms.filter(m => m.editorId && !J.TERMINAL.includes(m.state)).forEach(m => (byEditor[m.editorId] = (byEditor[m.editorId] || 0) + 1));
+    const bySubject = {}; ms.forEach(m => { if (m.subject) bySubject[m.subject] = (bySubject[m.subject] || 0) + 1; });
+    return { total: ms.length, accepted, rejected, desk, decided, acceptRate: decided ? accepted / decided : null, deskRate: ms.length ? desk / ms.length : null, medianFirstDecision: median(firstDec), nFirstDecision: firstDec.length, stageAvg, overdue: items.filter(i => i.st.code === 'overdue' || i.st.code === 'escalated'), items, byMonth, byEditor, bySubject, published: J.state.articles.length };
+  };
+  J.suppress = (n, min) => (n == null ? null : n < (min || 5) ? 'suppressed (n<5)' : n);
+})();

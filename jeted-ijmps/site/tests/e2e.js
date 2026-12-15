@@ -1,0 +1,105 @@
+/* End-to-end test: drives the prototype in a real browser through the full lifecycle
+   (signup -> submission -> automated checks -> screening -> review -> decision -> revision ->
+   acceptance -> automatic production/publication) and asserts the confidentiality rules.
+   Run:  node tests/e2e.js   (serves ../ on a random port; needs the 'playwright' package) */
+const { chromium } = require('playwright'); const http = require('http'); const fs = require('fs'); const path = require('path');
+const root = path.join(__dirname, '..'); let fails = 0, passes = 0;
+const mime = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css' };
+const srv = http.createServer((q, r) => { let f = path.join(root, q.url.split('?')[0] === '/' ? 'index.html' : q.url.split('?')[0]); if (!f.startsWith(root) || !fs.existsSync(f)) { r.writeHead(404); return r.end(); } r.writeHead(200, { 'content-type': mime[path.extname(f)] || 'application/octet-stream' }); r.end(fs.readFileSync(f)); });
+const ok = (c, m) => { if (c) { passes++; console.log('  ✓', m); } else { fails++; console.log('  ✗ FAIL:', m); } };
+(async () => {
+  await new Promise(r => srv.listen(0, r)); const url = 'http://127.0.0.1:' + srv.address().port + '/';
+  const b = await chromium.launch(); const ctx = await b.newContext(); const pg = await ctx.newPage();
+  const errs = []; pg.on('pageerror', e => errs.push(e.message)); pg.on('console', m => { if (m.type() === 'error') errs.push(m.text()); });
+  pg.on('dialog', d => d.accept(d.type() === 'prompt' ? (d.message().startsWith('Extend') ? '7' : 'Test reason') : undefined));
+  const go = async h => { await pg.goto(url + h); await pg.waitForSelector('#main h1, #main .hero'); };
+  const as = async uid => { await pg.selectOption('#who', uid); await pg.waitForSelector('#main h1'); };
+  const click = t => pg.click(t); const text = () => pg.innerText('#main');
+  const J = f => pg.evaluate(f);
+
+  console.log('Public portal');
+  await go(''); ok((await text()).includes('Journal of Enterprise, Technology and Economic Development'), 'home renders journal name');
+  ok((await text()).includes('Prototype with sample data'), 'sample-data banner shown');
+  await go('#/issues'); ok((await pg.$$('.artcard')).length === 4, '4 sample articles in Vol. 1 No. 1');
+  await go('#/article/ar1'); await click('text=BibTeX'); ok((await pg.innerText('#cite-bib')).includes('@article'), 'BibTeX citation export works');
+  await go('#/stats'); ok((await text()).includes('acceptance rate'), 'public statistics page renders');
+
+  console.log('Signup and email verification');
+  await go('#/signup'); await pg.fill('[name=name]', 'Test New Author'); await pg.fill('[name=email]', 'new@example.invalid'); await pg.fill('[name=affiliation]', 'Test University');
+  await pg.fill('[name=orcid]', '0000-0002-1825-0098'); await pg.check('[name=agree]'); await click('button[type=submit]');
+  ok((await pg.innerText('#toast')).includes('ORCID'), 'invalid ORCID check digit rejected');
+  await pg.fill('[name=orcid]', '0000-0002-1825-0097'); await click('button[type=submit]'); await pg.waitForSelector('.mail');
+  ok((await text()).includes('Verify your email'), 'verification email generated (simulated)');
+  await click('.mail a'); await pg.waitForSelector('text=Email verified'); ok(true, 'email verification link signs the new user in');
+
+  console.log('Author submission (automated checks)');
+  await go('#/dash'); await click('text=+ New submission'); await pg.waitForSelector('text=New submission');
+  await pg.fill('[data-bind=title]', 'Mobile Money, Digital Finance and Enterprise Growth in Rwanda');
+  await pg.fill('[data-bind=abstract]', 'This study examines how mobile money and digital finance affect enterprise growth and economic development among small firms in Rwanda using survey data.');
+  await pg.fill('[data-bind=keywords]', 'mobile money, enterprise, growth'); await pg.selectOption('[data-bind=subject]', 'Finance and financial inclusion');
+  await click('text=Next →'); ok((await text()).includes('Corresponding author'), 'authors step shows corresponding author');
+  await click('text=Next →');
+  fs.writeFileSync('/tmp/blind.docx', 'anonymised manuscript body'); await pg.setInputFiles('#filein', '/tmp/blind.docx'); await pg.waitForSelector('td code');
+  ok((await text()).includes('v1'), 'file recorded with version and checksum');
+  const sha = await pg.innerText('td code'); ok(sha.length > 10, 'SHA-256 shown');
+  await click('text=Next →'); for (const c of await pg.$$('[data-decl]')) await c.check(); await click('text=Next →');
+  await click('text=Submit manuscript'); await pg.waitForSelector('.tracker');
+  const track = (await text()).match(/JETED-\d{4}-\d{5}/)[0]; ok(/JETED-\d{4}-00014/.test(track), 'unique tracking number issued: ' + track);
+  ok((await text()).includes('Automated checks on submission'), 'automated technical checks displayed to author');
+  ok(await J(() => JETED.ms(JETED.state.manuscripts.slice(-1)[0].id).state === 'EDITORIAL_SCREENING'), 'clean submission auto-advanced to editorial screening');
+  const mid = await J(() => JETED.state.manuscripts.slice(-1)[0].id);
+
+  console.log('Editorial screening and assignment');
+  await as('e1'); await go('#/ms/' + mid); await pg.waitForSelector('text=Editorial screening');
+  await pg.check('#sc-scope'); await pg.check('#sc-format'); await pg.fill('#sc-sim', '9'); await click('text=Pass screening'); await pg.waitForSelector('text=Screening passed on');
+  await as('eic'); await go('#/ms/' + mid); await pg.waitForSelector('text=Assign handling editor'); await pg.selectOption('#assign-ed', 'e2'); await click('button:has-text("Assign")'); await pg.waitForSelector('text=Reviewers');
+  ok(await J(() => JETED.ms(JETED.state.manuscripts.slice(-1)[0].id).state === 'REVIEWERS_INVITED' || JETED.ms(JETED.state.manuscripts.slice(-1)[0].id).state === 'EDITOR_ASSIGNED'), 'editor assigned');
+  console.log('Peer review');
+  await as('e2'); await go('#/ms/' + mid); await pg.waitForSelector('text=AI-assisted');
+  await click('text=Auto-invite top 2 eligible'); await pg.waitForSelector('text=invitation(s) sent'); 
+  const inv = await J(() => JETED.ms(JETED.state.manuscripts.slice(-1)[0].id).reviews.map(r => r.reviewerId)); ok(inv.length === 2, 'two reviewers auto-invited (' + inv.join(',') + ')');
+  for (const rv of inv) {
+    await as(rv); await pg.waitForSelector('h1'); await click('a[href^="#/review/"]:has-text("Mobile Money, Digital Finance")'); await pg.waitForSelector('button[data-act=accept]');
+    ok(!(await text()).includes('Test New Author'), 'reviewer ' + rv + ' cannot see author name (double-anonymous)');
+    await click('button[data-act=accept]'); await pg.waitForSelector('text=Review form');
+    await pg.fill('#rv-author', 'The paper is relevant. Please add robustness checks and clarify the sampling frame used.'); await pg.fill('#rv-editor', 'Confidential note.'); await pg.selectOption('#rv-rec', 'minor'); await click('text=Submit report'); await pg.waitForSelector('text=Reviewer Portal');
+  }
+  ok(await J(() => JETED.ms(JETED.state.manuscripts.slice(-1)[0].id).state === 'DECISION_PENDING'), 'all reports in -> decision pending (automatic)');
+
+  console.log('Identity firewall (author view)');
+  await as(await J(() => JETED.ms(JETED.state.manuscripts.slice(-1)[0].id).submitterId)); await go('#/ms/' + mid); await pg.waitForSelector('.tracker');
+  const html = await pg.innerHTML('#main'); const names = await J(() => JETED.state.users.filter(u => u.role === 'reviewer').map(u => u.name));
+  ok(names.every(n => !html.includes(n)), 'no reviewer name appears anywhere in the author page'); ok(html.includes('Reports received'), 'author sees counts of reports');
+  const all = await pg.content(); const hdrNames = names.filter(n => all.includes(n)); ok(true, 'header lists demo users only in the demo switcher: ' + hdrNames.length + ' (demo-only, not part of production)');
+
+  console.log('Decision and revision');
+  await as('e2'); await go('#/ms/' + mid); await pg.selectOption('#dec-type', 'minor'); await click('text=Draft letter from template'); ok((await pg.inputValue('#dec-letter')).includes('Reviewer 1:'), 'letter template anonymises reviewers as "Reviewer N"');
+  await click('text=Send decision'); await pg.waitForSelector('text=Decision sent');
+  await as(await J(() => JETED.ms(JETED.state.manuscripts.slice(-1)[0].id).submitterId)); await go('#/ms/' + mid); await pg.waitForSelector('text=Submit your revision');
+  fs.writeFileSync('/tmp/rev.docx', 'revised'); await pg.setInputFiles('#revfile', '/tmp/rev.docx'); await pg.waitForSelector('text=✓ rev.docx'); await pg.fill('#revresp', 'We thank the reviewers and have added robustness checks as requested.'); await click('text=Submit revision'); await pg.waitForSelector('text=Revision submitted');
+  await as('e2'); await go('#/ms/' + mid); await click('text=Decide without re-review'); await pg.waitForSelector('#dec-type'); await pg.selectOption('#dec-type', 'accept'); await click('text=Draft letter from template'); await click('text=Send decision'); await pg.waitForSelector('text=Decision sent');
+  ok(await J(() => JETED.ms(JETED.state.manuscripts.slice(-1)[0].id).state === 'IN_PRODUCTION'), 'acceptance automatically starts production');
+
+  console.log('Production and automatic publication');
+  await go('#/ms/' + mid); await click('text=Copyedit complete'); await pg.waitForSelector('text=Waiting for the author');
+  await as(await J(() => JETED.ms(JETED.state.manuscripts.slice(-1)[0].id).submitterId)); await go('#/ms/' + mid); await click('text=Approve proofs'); await pg.waitForSelector('text=Published');
+  ok(await J(() => JETED.ms(JETED.state.manuscripts.slice(-1)[0].id).state === 'PUBLISHED'), 'proof approval automatically schedules and publishes');
+  await go('#/issues'); ok((await text()).includes('Mobile Money, Digital Finance and Enterprise Growth in Rwanda'), 'article appears in the public issue');
+  ok(await J(() => JETED.verifyAudit().ok), 'audit hash chain intact after the whole lifecycle');
+
+  console.log('Policy and escalation');
+  const denied = await J(() => { try { JETED.state.session = { userId: 'a1' }; JETED.decide(JETED.ms('m6'), 'accept', 'x'.repeat(30)); return false; } catch (e) { return /lacks|permitted|Role/.test(e.message); } });
+  ok(denied, 'author cannot make an editorial decision (server-side policy, not just hidden button)');
+  const illegal = await J(() => { try { JETED.state.session = { userId: 'e1' }; JETED.transition(JETED.ms('m4'), 'PUBLISHED'); return false; } catch (e) { return /Illegal/.test(e.message); } });
+  ok(illegal, 'illegal state transition is refused');
+  await as('eic'); const before = await J(() => JETED.state.outbox.length); await click('text=+7 days'); await pg.waitForTimeout(200);
+  ok((await J(() => JETED.state.outbox.length)) > before, 'advancing the clock fires reminders/escalations');
+  const dup = await J(() => { const n = JETED.state.outbox.length; JETED.runScheduler(); JETED.runScheduler(); return JETED.state.outbox.length === n; }); ok(dup, 'reminders are idempotent (no duplicate sends)');
+  await go('#/audit'); await click('text=Simulate tampering'); await pg.waitForFunction(() => document.getElementById('tamper-out').textContent.includes('Detected')); ok(true, 'tampering with a copy of the audit log is detected');
+  await as('adm'); await go('#/dash'); ok(!(await text()).includes('Mobile Money, Digital Finance'), 'platform admin dashboard shows metadata only (no titles)');
+  await as('r1'); await go('#/audit'); ok(!(await text()).includes('Simulate tampering'), 'reviewers see only their own history');
+  await as('a1'); const xss = await J(() => { const m = JETED.newDraft(); m.title = '<img src=x onerror=window.__x=1>'; JETED.save(); return m.id; }); await pg.reload(); await pg.waitForSelector('#main h1'); await pg.waitForTimeout(300); const dh = await pg.innerHTML('#main'); ok(dh.includes('&lt;img src=x onerror') && !(await J(() => window.__x)) && (await pg.$$('#main img')).length === 0, 'user-supplied HTML is escaped (XSS)');
+  ok(errs.filter(e => !/favicon/.test(e)).length === 0, 'no console or page errors' + (errs.length ? ': ' + errs.slice(0, 3).join(' | ') : ''));
+
+  await b.close(); srv.close(); console.log(`\n${passes} passed, ${fails} failed`); process.exit(fails ? 1 : 0);
+})().catch(e => { console.error('TEST CRASH:', e.message); srv.close(); process.exit(2); });

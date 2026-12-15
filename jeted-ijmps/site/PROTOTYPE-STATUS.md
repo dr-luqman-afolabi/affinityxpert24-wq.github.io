@@ -1,0 +1,33 @@
+# Prototype status — what is real, what is stubbed, what is missing
+
+Legend: ✅ working and tested · 🟡 simulated / stub · ❌ not built. PRD IDs refer to `../01-PRD.md`.
+
+## Automation from signup to publication
+| Step | Status | How it works here |
+|---|---|---|
+| Signup, email verification | ✅/🟡 | AUTH-01/03/04: form, ORCID format + ISO 7064 check digit, verify link. Email is simulated (Outbox page). **No password/MFA** (AUTH-02/05 ❌). |
+| Draft, autosave, wizard | ✅ | SUB-01/02/04/05 |
+| Tracking number + acknowledgement | ✅ | SUB-06 `JETED-YYYY-NNNNN` |
+| File checks | ✅/🟡 | Type/size allow-list, SHA-256 checksum, versioning (DOC-02). Virus scan 🟡 stub; file *contents* are not stored (DOC-01 ❌). |
+| Automated technical checks → screening | ✅ | Files, declarations, anonymity text check, scope keywords. Clean ⇒ auto-advance; flagged ⇒ held and EiC emailed. Similarity 🟡 stub (INT-01, decision D1). |
+| Editorial screening, editor assignment | ✅ human | Editor decides scope; EiC assigns (with suggested editor + conflict guard, EDT-04). |
+| Reviewer matching and invitation | ✅ | Local keyword-overlap suggestions (AI-01), COI + workload blocks (REV-03/04), one-click “auto-invite top 2”. |
+| Reminders, auto-expiry, escalation | ✅ | PRD §8 ladder T−3/T/T+1/T+3/T+7; idempotent; demo clock buttons. |
+| Peer review, double-anonymous | ✅ | PRV-01..05; identity firewall tested. |
+| Decision letters | ✅ human | Template drafts; **a human always decides**. |
+| Revisions, re-review rounds | ✅ | EDT-08 |
+| Production → proofs → schedule → publish | ✅ | Acceptance auto-starts production; copyedit is a human step; proof approval auto-schedules and publishes (EiC-switchable policy). |
+| Public article, citation export | ✅ | BibTeX/RIS. PDF/HTML/JATS galleys ❌. |
+| DOI via Crossref | 🟡 | Shown as “not registered”. |
+| Audit trail | ✅ | Append-only, SHA-256 hash chain, tamper detection. (Prototype log lives in the browser, so it is demonstrative, not legally tamper-proof.) |
+| Analytics + public stats | ✅ | With small-cell suppression (TRK-05). |
+
+## Deliberately **not** fully automated
+Accept/reject decisions and the editorial scope judgement stay with human editors (PRD §10, COPE). Copyediting is a human task. This is a design choice, not a gap.
+
+## Not built / out of scope for a static prototype
+- **Shared data:** state is per-browser (`localStorage`). Real users on different computers cannot see each other's work. A server + database is required.
+- **Real authentication & server-side security:** permissions are enforced in the browser; anyone with developer tools can bypass them. The tests prove the *rules*, not a *security boundary*.
+- Real email/SMS, similarity service, antivirus, Crossref, OAI-PMH/Google Scholar tags, OJS integration (ADR-001 spike).
+- APC/waivers (FIN), appeals, corrections/retractions, CRediT roles, reviewer certificates, multi-language UI, load/security testing, accessibility audit beyond semantic HTML and keyboard focus styles.
+- Official University of Kigali branding: colours are a placeholder palette (`js/config.js`).
