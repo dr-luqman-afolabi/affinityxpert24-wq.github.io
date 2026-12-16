@@ -81,7 +81,7 @@ window.JETED_CONFIG = {
     WF: 'Wallis & Futuna', EH: 'Western Sahara', YE: 'Yemen', ZM: 'Zambia', ZW: 'Zimbabwe'
   },
   /* Placeholder palette. Replace with University of Kigali brand tokens once supplied. */
-  theme: { primary: '#14385c', primaryDark: '#0c2540', accent: '#b88a2e', surface: '#f5f7fa', ink: '#1b2430' },
+  theme: { primary: '#70142e', primaryDark: '#4f0e20', accent: '#dd9200', surface: '#f8f4f5', ink: '#231a1d' },   // University of Kigali maroon, gold and blue (taken from its logo and website)
   limits: { maxFileMB: 100, reviewerCap: 3, allowedExt: ['docx', 'pdf', 'csv', 'xlsx', 'txt', 'zip'] },
   contact: { editorialOffice: 'JETED@uok.ac.rw' }
 };
