@@ -26,7 +26,7 @@ All caught: record ignored; catch-up sends the oldest step; T+3 always to the Ei
 * **CLI** — `worker [--once] [--only …]`, `record-bounce`, `clear-bounce`. **Compose** — a `worker` service wired to Mailpit (unverified: no Docker here). **Config** — production/staging now **refuse to start without SMTP**.
 
 ## Decisions I took that you should confirm
-* **Reminder audience** mirrors the prototype exactly: at T+3 the *handling editor replaces the owner* (the reviewer/author is not reminded again at T+3 or T+7). If you want the owner reminded at every step as well, say so.
+* **Reminder audience** mirrors the prototype exactly: at T+3 the *handling editor replaces the owner* (the reviewer/author is not reminded again at T+3 or T+7). **Confirmed by the journal owner on 2026-12-16: keep the prototype rule.**
 * **Catch-up** sends the latest missed step only (an owner who missed T-3 and T gets T+1, not three emails).
 * **Public statistics are deliberately conservative**: the acceptance rate appears only when *both* accepted and rejected counts are at least 5, by-year counts also suppress a second cell to prevent subtraction. A young journal will show almost nothing for a while. Say if you want a softer rule (e.g. rate shown when decided ≥ 5).
 * **New contract marker `x-audit-exempt`** (with a written reason) for the two notification "mark read" operations — personal inbox state, not audited. Reviewed and listed in `openapi.yaml`.
