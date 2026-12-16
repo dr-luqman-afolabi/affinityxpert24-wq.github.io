@@ -57,7 +57,39 @@ def transition(
         detail={"from": from_state, "to": to_state, "note": note},
         ip=ip,
     )
+    if to_state == "DECISION_PENDING" or to_state in policy.terminal_states:
+        _close_open_reviews(conn, manuscript_id, journal_id)
     return str(from_state)
+
+
+def _close_open_reviews(conn: Connection, manuscript_id: uuid.UUID, journal_id: uuid.UUID) -> None:
+    """A manuscript that reaches the decision stage, or is withdrawn/rejected, has no open review requests left:
+    the reviewers lose access at once (invitation links die, files stop downloading) and are told."""
+    closed = conn.execute(
+        text(
+            "UPDATE review_assignments SET status = 'cancelled', cancelled_at = now(), "
+            "cancel_reason = 'Review closed: the manuscript moved on' "
+            "WHERE manuscript_id = :m AND status IN ('invited', 'accepted') RETURNING id, reviewer_id"
+        ),
+        {"m": manuscript_id},
+    ).all()
+    if not closed:
+        return
+    conn.execute(
+        text("UPDATE email_tokens SET used_at = now() WHERE assignment_id = ANY(:i) AND used_at IS NULL"),
+        {"i": [c.id for c in closed]},
+    )
+    for c in closed:
+        audit.record(
+            conn,
+            action="review.cancel",
+            entity=f"review:{c.id}",
+            actor_id=None,
+            actor_role="system",
+            journal_id=journal_id,
+            detail={"manuscript": str(manuscript_id), "why": "manuscript moved on"},
+        )
+        notify_user(conn, c.reviewer_id, "A review request was closed because the editor has moved on.")
 
 
 def notify_role(conn: Connection, journal_id: uuid.UUID, role: str, message: str, link: str | None = None) -> None:

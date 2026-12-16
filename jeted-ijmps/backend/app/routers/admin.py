@@ -10,8 +10,9 @@ from pydantic import BaseModel, Field
 from sqlalchemy import Connection, text
 
 from app import audit
-from app.deps import Ctx, client_ip, get_conn, require
+from app.deps import Ctx, client_ip, get_conn, get_policy_dep, require
 from app.errors import Problem
+from app.policy import Policy
 
 router = APIRouter()
 GRANTABLE = {"author", "reviewer", "editor", "eic", "office", "production", "admin", "integrity"}
@@ -74,6 +75,7 @@ def set_roles(
 
 @router.get("/admin/audit")
 def audit_log(
+    policy: Policy = Depends(get_policy_dep),
     ctx: Ctx = Depends(require("audit.view")),
     conn: Connection = Depends(get_conn),
     limit: int = Query(50, ge=1, le=200),
@@ -91,12 +93,17 @@ def audit_log(
         .mappings()
         .all()
     )
-    out: dict[str, Any] = {
-        "entries": [
-            {**dict(r), "actor_id": str(r["actor_id"]) if r["actor_id"] else None, "at": r["at"].isoformat()}
-            for r in rows
-        ]
-    }
+    # Identity firewall: only holders of `identity.reviewer` (editors, EiC) may learn WHO a reviewer's action belongs to.
+    # For everyone else (administrator, integrity officer) reviewer actions show the role, not the person.
+    sees_reviewers = any(policy.can(role, "identity.reviewer") for role in ctx.roles)
+
+    def entry(r: Any) -> dict[str, Any]:
+        e = {**dict(r), "actor_id": str(r["actor_id"]) if r["actor_id"] else None, "at": r["at"].isoformat()}
+        if not sees_reviewers and r["actor_role"] == "reviewer":
+            e["actor_id"] = None
+        return e
+
+    out: dict[str, Any] = {"entries": [entry(r) for r in rows]}
     if verify:  # O(n) over the whole chain; B8 moves this to a scheduled job with a cached result
         bad = conn.execute(text("SELECT verify_audit_chain()")).scalar_one()
         out["chain"] = {"intact": bad is None, "first_bad_seq": bad}

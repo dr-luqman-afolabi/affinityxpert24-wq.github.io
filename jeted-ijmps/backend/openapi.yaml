@@ -281,37 +281,87 @@ paths:
   /manuscripts/{id}/reviewer-suggestions:
     parameters: [ { $ref: '#/components/parameters/Id' } ]
     get:
-      summary: Advisory reviewer matching (local model; logged in ai_invocations)
+      summary: Advisory reviewer matching by keyword overlap (local rule, no external service; logged in ai_invocations)
       x-roles: [editor, eic]
       x-audit: ai.invoke
-      responses: { '200': { description: 'Ranked candidates with matched keywords, conflicts and workload' } }
+      responses: { '200': { description: 'Ranked candidates with matched keywords, conflicts, workload and availability' } }
   /manuscripts/{id}/invitations:
     parameters: [ { $ref: '#/components/parameters/Id' } ]
     post:
-      summary: Invite a reviewer (conflict and workload checks enforced server-side)
+      summary: Invite a reviewer (conflict, availability and workload checks enforced server-side; the emailed link carries a one-use token)
       x-roles: [editor, eic]
       x-audit: review.invite
+      requestBody: { required: true, content: { application/json: { schema: { type: object, required: [reviewer_id], properties: { reviewer_id: { type: string, format: uuid } } } } } }
       responses: { '201': { description: Invitation created }, '409': { $ref: '#/components/responses/Problem' } }
+  /manuscripts/{id}/invitations/{aid}/cancel:
+    parameters:
+      - { $ref: '#/components/parameters/Id' }
+      - { name: aid, in: path, required: true, schema: { type: string, format: uuid } }
+    post:
+      summary: Withdraw an open invitation or an accepted review that has no report yet
+      x-roles: [editor, eic]
+      x-audit: review.cancel
+      requestBody: { required: true, content: { application/json: { schema: { type: object, required: [reason], properties: { reason: { type: string, minLength: 3, maxLength: 1000 } } } } } }
+      responses: { '200': { description: Cancelled }, '409': { $ref: '#/components/responses/Problem' } }
+  /manuscripts/{id}/reviews:
+    parameters: [ { $ref: '#/components/parameters/Id' } ]
+    get:
+      summary: Every reviewer, status and report of the manuscript, with identities and the confidential note (editors and EiC only)
+      x-roles: [editor, eic]
+      responses: { '200': { description: Reviews } }
   /reviews/assignments:
     get:
       summary: The caller's own review assignments
       x-roles: [reviewer]
       responses: { '200': { description: Assignments } }
-  /reviews/invitations/{token}/respond:
+  /reviews/invitations/preview:
     post:
-      summary: One-click accept/decline via emailed token (decline needs no login)
+      summary: What an invitation shows before the reviewer decides (title, abstract, keywords; never authors or files). The token travels in the body, not the URL, so it stays out of access logs.
+      security: []
+      x-roles: [public, reviewer]
+      x-read-only: true
+      requestBody: { required: true, content: { application/json: { schema: { type: object, required: [token], properties: { token: { type: string } } } } } }
+      responses: { '200': { description: Invitation summary }, '400': { $ref: '#/components/responses/Problem' }, '429': { $ref: '#/components/responses/Problem' } }
+  /reviews/invitations/respond:
+    post:
+      summary: One-click accept/decline via the emailed token. Declining needs no sign-in; accepting needs the invited account to be signed in (401 login_required keeps the link valid).
       security: []
       x-roles: [public, reviewer]
       x-audit: review.accept|review.decline
-      parameters: [ { name: token, in: path, required: true, schema: { type: string } } ]
-      requestBody: { required: true, content: { application/json: { schema: { type: object, required: [accept], properties: { accept: { type: boolean }, reason: { type: string } } } } } }
-      responses: { '204': { description: Recorded } }
+      requestBody: { required: true, content: { application/json: { schema: { type: object, required: [token, accept], properties: { token: { type: string }, accept: { type: boolean }, reason: { type: string, maxLength: 1000 } } } } } }
+      responses: { '200': { description: Recorded }, '400': { $ref: '#/components/responses/Problem' }, '401': { $ref: '#/components/responses/Problem' }, '429': { $ref: '#/components/responses/Problem' } }
+  /reviews/{id}:
+    parameters: [ { $ref: '#/components/parameters/Id' } ]
+    get:
+      summary: "One of the caller's assignments (id = assignment id) - abstract, the anonymised reviewer copy list once accepted, and the own report once submitted"
+      x-roles: [reviewer]
+      responses: { '200': { description: Assignment }, '404': { $ref: '#/components/responses/Problem' } }
+  /reviews/{id}/files/{file_id}/download:
+    parameters:
+      - { $ref: '#/components/parameters/Id' }
+      - { name: file_id, in: path, required: true, schema: { type: string, format: uuid } }
+    get:
+      summary: Download the anonymised reviewer copy (only while the assignment is accepted or submitted; audited before the first byte)
+      x-roles: [reviewer]
+      responses: { '200': { description: File bytes }, '404': { $ref: '#/components/responses/Problem' } }
   /reviews/{id}/report:
     parameters: [ { $ref: '#/components/parameters/Id' } ]
     post:
-      summary: Submit a review report
+      summary: Submit the review report (immutable once stored)
       x-roles: [reviewer]
       x-audit: review.submit
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [scores, comments_to_author, recommendation]
+              properties:
+                scores: { type: object, required: [originality, methodology, significance, clarity], properties: { originality: { type: integer, minimum: 1, maximum: 5 }, methodology: { type: integer, minimum: 1, maximum: 5 }, significance: { type: integer, minimum: 1, maximum: 5 }, clarity: { type: integer, minimum: 1, maximum: 5 } } }
+                comments_to_author: { type: string, minLength: 20 }
+                comments_to_editor: { type: string, description: Confidential - never shown to authors }
+                recommendation: { type: string, enum: [accept, minor, major, reject] }
       responses: { '201': { description: Submitted }, '409': { $ref: '#/components/responses/Problem' } }
   /manuscripts/{id}/decision:
     parameters: [ { $ref: '#/components/parameters/Id' } ]

@@ -45,7 +45,7 @@ def build() -> str:
             lines.append(
                 f"| {method.upper()} | `{path}` | "
                 + " | ".join(cells)
-                + f" | {'yes' if op.get('x-audit') else ('read' if method == 'get' else 'NO')} |"
+                + f" | {'yes' if op.get('x-audit') else ('read' if method == 'get' or op.get('x-read-only') else 'NO')} |"
             )
     lines += ["", f"Policy roles: {', '.join(sorted(policy['permissions']))}.", ""]
     return "\n".join(lines)

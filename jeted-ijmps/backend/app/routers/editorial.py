@@ -40,9 +40,9 @@ def _norm(s: str | None) -> str:
     return (s or "").strip().lower()
 
 
-def _staff_manuscript(conn: Connection, ctx: Ctx, policy: Policy, ms_id: uuid.UUID) -> Any:
+def _staff_manuscript(conn: Connection, ctx: Ctx, policy: Policy, ms_id: uuid.UUID, *, lock: bool = True) -> Any:
     """Row-locked manuscript for an editorial action. The submitter and anyone who is a listed author are refused."""
-    row, view = _load(conn, ctx, policy, ms_id, lock=True)
+    row, view = _load(conn, ctx, policy, ms_id, lock=lock)
     if view != "staff":
         raise Problem(404, "not_found", "Manuscript not found.")
     clash = conn.execute(
@@ -284,6 +284,14 @@ def editor_conflicts(conn: Connection, ms_id: uuid.UUID, submitter_id: uuid.UUID
         reasons.append("has the same name as an author")
     if any(_norm(a.affiliation) and _norm(a.affiliation) == _norm(cand.affiliation) for a in authors):
         reasons.append(f"shares an institution with an author ({cand.affiliation})")
+    if conn.execute(
+        text(
+            "SELECT 1 FROM review_assignments WHERE manuscript_id = :m AND reviewer_id = :u "
+            "AND status IN ('invited', 'accepted', 'submitted') LIMIT 1"
+        ),
+        {"m": ms_id, "u": candidate},
+    ).first():
+        reasons.append("is a reviewer of this manuscript")
     return reasons
 
 
@@ -692,6 +700,18 @@ def due_items(conn: Connection, row: Any, base_days: dict[str, int]) -> list[dic
         add("revision", "Minor revision (author)", "author", row.state_entered_at, base_days["minor"])
     if state == "MAJOR_REVISION":
         add("revision", "Major revision (author)", "author", row.state_entered_at, base_days["major"])
+    if state in ("REVIEWERS_INVITED", "IN_REVIEW"):
+        for a in conn.execute(
+            text(
+                "SELECT id, status::text AS status, invited_at, accepted_at FROM review_assignments "
+                "WHERE manuscript_id = :m AND round = :r AND status IN ('invited', 'accepted') ORDER BY invited_at, id"
+            ),
+            {"m": row.id, "r": row.round},
+        ):
+            if a.status == "invited":
+                add(f"invite:{a.id}", "Reviewer invitation response", "reviewer", a.invited_at, base_days["invite"])
+            else:
+                add(f"review:{a.id}", "Review report", "reviewer", a.accepted_at, base_days["review"])
     return out
 
 
@@ -705,7 +725,10 @@ def deadlines(
     row, view = _load(conn, ctx, policy, ms_id)
     if view == "admin":
         raise Problem(404, "not_found", "Manuscript not found.")
-    return {"items": due_items(conn, row, _journal_deadlines(conn, ctx, policy))}
+    items = due_items(conn, row, _journal_deadlines(conn, ctx, policy))
+    if view == "owner":  # identity firewall: authors never see per-reviewer deadlines
+        items = [i for i in items if not i["key"].startswith(("invite:", "review:"))]
+    return {"items": items}
 
 
 class ExtensionIn(BaseModel):
@@ -728,6 +751,8 @@ def extend_deadline(
     items = {i["key"]: i for i in due_items(conn, row, _journal_deadlines(conn, ctx, policy))}
     if item not in items:
         raise Problem(404, "unknown_deadline", "No such deadline is running for this manuscript.")
+    if item.startswith("invite:"):
+        raise Problem(409, "not_extendable", "An invitation cannot be extended; invite the reviewer again instead.")
     if items[item]["extension_days"] + body.days > MAX_EXTENSION_TOTAL_DAYS:
         raise Problem(
             409, "extension_cap", f"An item can be extended by at most {MAX_EXTENSION_TOTAL_DAYS} days in total."

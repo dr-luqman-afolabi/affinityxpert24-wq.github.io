@@ -36,7 +36,9 @@ def test_every_operation_declares_roles_from_the_policy() -> None:
 
 def test_every_mutating_operation_is_audited() -> None:
     for m, p, op in OPS:
-        if m != "get":
+        if m != "get" and not op.get(
+            "x-read-only"
+        ):  # x-read-only: a POST that changes nothing (keeps a secret out of the URL)
             assert op.get("x-audit"), f"{m.upper()} {p} is mutating but has no x-audit"
 
 
@@ -47,7 +49,14 @@ PUBLIC_MUTATIONS = {
     ("post", "/auth/login"),  # rate-limited, generic errors
     ("post", "/auth/password-reset/request"),  # always 202, rate-limited, never reveals whether the address exists
     ("post", "/auth/password-reset/confirm"),  # single-use hashed token, 1 hour, revokes all sessions
-    ("post", "/reviews/invitations/{token}/respond"),  # single-use signed token, expires, cannot read the manuscript
+    (
+        "post",
+        "/reviews/invitations/respond",
+    ),  # single-use hashed token in the BODY (not the URL), expires; accepting needs the invited account's sign-in
+    (
+        "post",
+        "/reviews/invitations/preview",
+    ),  # read-only; token in the body; shows title/abstract/keywords only; failures are throttled per IP
 }
 
 

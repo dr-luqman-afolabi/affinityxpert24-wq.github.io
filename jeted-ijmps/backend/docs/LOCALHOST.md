@@ -27,9 +27,9 @@ uvicorn app.main:create_app --factory --host 127.0.0.1 --port 8765
 * Interactive API explorer (dev only, hidden in production): http://127.0.0.1:8765/api/docs
 * The first admin sign-in forces MFA enrolment (`POST /api/v1/auth/mfa/enroll` returns the TOTP secret).
 * No mail worker exists until B5: verification and reset links are written to the `email_outbox` table (`SELECT to_address, body FROM email_outbox ORDER BY id DESC`).
-* Scripted end-to-end run over real HTTP (register, verify, roles, MFA, submit, upload, screening, assignment, revision, decision, audit):
+* Scripted end-to-end run over real HTTP (register, verify, roles, MFA, submit, upload, screening, assignment, reviewer invitations, decline without login, accept, reports, automatic hand-over, revision, decision, audit):
 ```bash
 JETED_SMOKE_DB=postgresql://postgres@127.0.0.1:5432/jeted_live JETED_SMOKE_ADMIN_EMAIL=you@example.org \
 JETED_SMOKE_ADMIN_PASSWORD='a-long-passphrase-of-your-own' python tools/live_smoke.py
 ```
-It creates new users each run; use a throw-away database. The peer-review stretch (B4) is stood in for by the workflow engine and is labelled as such in its output.
+It creates new users each run; use a throw-away database. Reviewer links are read from the e-mail outbox table (no mail worker until B5), and reviewer profiles are seeded in the database (no API until B7).

@@ -155,11 +155,25 @@ def test_author_progress_view_exposes_counts_only(conn: psycopg.Connection) -> N
 def test_author_progress_counts(conn: psycopg.Connection) -> None:
     j, author = make_journal(conn), make_user(conn, "author")
     m = make_manuscript(conn, j, author, "IN_REVIEW", "JETED-2027-00007")
+    # B4: an assignment is born 'invited' (with an expiry) and then walks the legal edges to its status.
+    extra = {
+        "accepted": "accepted_at = now(), responded_at = now(), due_at = now() + interval '21 days'",
+        "submitted": "submitted_at = now()",
+        "declined": "responded_at = now()",
+    }
     for status in ("submitted", "accepted", "invited", "declined"):
-        conn.execute(
-            "INSERT INTO review_assignments (manuscript_id, round, reviewer_id, status) VALUES (%s,1,%s,%s::review_status)",
-            (m, make_user(conn, "rev"), status),
+        aid = conn.execute(
+            "INSERT INTO review_assignments (manuscript_id, round, reviewer_id, invite_expires_at) "
+            "VALUES (%s,1,%s, now() + interval '5 days') RETURNING id",
+            (m, make_user(conn, "rev")),
+        ).fetchone()[0]
+        path = {"submitted": ["accepted", "submitted"], "accepted": ["accepted"], "declined": ["declined"]}.get(
+            status, []
         )
+        for step in path:
+            conn.execute(
+                f"UPDATE review_assignments SET status = %s::review_status, {extra[step]} WHERE id = %s", (step, aid)
+            )
     row = conn.execute(
         "SELECT reviewers_confirmed, invitations_pending, reports_received FROM v_author_review_progress WHERE manuscript_id = %s",
         (m,),
@@ -238,7 +252,9 @@ def test_review_report_cannot_recommend_desk_reject(conn: psycopg.Connection) ->
     j, a, r = make_journal(conn), make_user(conn), make_user(conn, "rev")
     m = make_manuscript(conn, j, a, "IN_REVIEW", "JETED-2027-00009")
     aid = conn.execute(
-        "INSERT INTO review_assignments (manuscript_id, round, reviewer_id) VALUES (%s,1,%s) RETURNING id", (m, r)
+        "INSERT INTO review_assignments (manuscript_id, round, reviewer_id, invite_expires_at) "
+        "VALUES (%s,1,%s, now() + interval '5 days') RETURNING id",
+        (m, r),
     ).fetchone()[0]
     with pytest.raises(errors.CheckViolation):
         conn.execute(

@@ -18,6 +18,7 @@ from app.routers import admin as admin_router
 from app.routers import auth as auth_router
 from app.routers import editorial as editorial_router
 from app.routers import manuscripts as manuscripts_router
+from app.routers import reviews as reviews_router
 from app.scan import Scanner, make_scanner
 from app.storage import Storage, make_storage
 
@@ -54,6 +55,7 @@ def create_app(
     app.include_router(admin_router.router, prefix="/api/v1")
     app.include_router(manuscripts_router.router, prefix="/api/v1")
     app.include_router(editorial_router.router, prefix="/api/v1")
+    app.include_router(reviews_router.router, prefix="/api/v1")
 
     @app.middleware("http")
     async def baseline(request: Request, call_next: Callable[[Request], Awaitable[Response]]) -> Response:

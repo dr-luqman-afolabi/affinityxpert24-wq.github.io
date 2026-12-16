@@ -37,6 +37,7 @@ A blank cell means **denied** (deny by default). Roles marked † are planned an
 | POST | `/manuscripts/{id}/files` |  | ✔ |  |  |  |  |  |  |  |  | yes |
 | GET | `/manuscripts/{id}/files/{file_id}/download` |  | ✔ | ✔ | ✔ | ✔ | ✔ |  |  |  |  | yes |
 | POST | `/manuscripts/{id}/invitations` |  |  | ✔ | ✔ |  |  |  |  |  |  | yes |
+| POST | `/manuscripts/{id}/invitations/{aid}/cancel` |  |  | ✔ | ✔ |  |  |  |  |  |  | yes |
 | GET | `/manuscripts/{id}/messages` |  | ✔ | ✔ | ✔ |  | ✔ |  |  |  |  | read |
 | POST | `/manuscripts/{id}/messages` |  | ✔ | ✔ | ✔ |  | ✔ |  |  |  |  | yes |
 | POST | `/manuscripts/{id}/production/{step}` |  |  | ✔ | ✔ |  |  | ✔ |  |  |  | yes |
@@ -44,6 +45,7 @@ A blank cell means **denied** (deny by default). Roles marked † are planned an
 | POST | `/manuscripts/{id}/publish` |  |  |  | ✔ |  |  |  |  |  | ✔ | yes |
 | POST | `/manuscripts/{id}/return-to-author` |  |  | ✔ | ✔ |  |  |  |  |  |  | yes |
 | GET | `/manuscripts/{id}/reviewer-suggestions` |  |  | ✔ | ✔ |  |  |  |  |  |  | yes |
+| GET | `/manuscripts/{id}/reviews` |  |  | ✔ | ✔ |  |  |  |  |  |  | read |
 | POST | `/manuscripts/{id}/revision` |  | ✔ |  |  |  |  |  |  |  |  | yes |
 | POST | `/manuscripts/{id}/screening` |  |  | ✔ | ✔ |  | ✔ |  |  |  |  | yes |
 | POST | `/manuscripts/{id}/submit` |  | ✔ |  |  |  |  |  |  |  |  | yes |
@@ -55,7 +57,10 @@ A blank cell means **denied** (deny by default). Roles marked † are planned an
 | GET | `/public/articles` |  |  |  |  |  |  |  | ✔ |  |  | read |
 | GET | `/public/stats` |  |  |  |  |  |  |  | ✔ |  |  | read |
 | GET | `/reviews/assignments` |  |  |  |  |  |  |  |  | ✔ |  | read |
-| POST | `/reviews/invitations/{token}/respond` |  |  |  |  |  |  |  | ✔ | ✔ |  | yes |
+| POST | `/reviews/invitations/preview` |  |  |  |  |  |  |  | ✔ | ✔ |  | read |
+| POST | `/reviews/invitations/respond` |  |  |  |  |  |  |  | ✔ | ✔ |  | yes |
+| GET | `/reviews/{id}` |  |  |  |  |  |  |  |  | ✔ |  | read |
+| GET | `/reviews/{id}/files/{file_id}/download` |  |  |  |  |  |  |  |  | ✔ |  | read |
 | POST | `/reviews/{id}/report` |  |  |  |  |  |  |  |  | ✔ |  | yes |
 
 Policy roles: admin, author, editor, eic, integrity, office, production, public, reviewer, system.

@@ -46,6 +46,10 @@ plugins = []
 module = ["boto3", "botocore.*"]
 ignore_missing_imports = true
 
+[tool.ruff.lint.per-file-ignores]
+# Fixtures are imported from tests/reviewhelpers.py and used by name, which looks like redefinition to the linter.
+"tests/test_review_*.py" = ["F811"]
+
 [tool.ruff.lint.flake8-bugbear]
 # FastAPI's dependency-injection idiom puts calls in parameter defaults on purpose.
 extend-immutable-calls = ["fastapi.Depends", "fastapi.Query", "app.deps.require", "app.deps.require_any", "app.deps.require_session"]

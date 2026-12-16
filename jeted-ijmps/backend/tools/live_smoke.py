@@ -6,7 +6,7 @@ Prerequisites (see docs/LOCALHOST.md): migrated database, journal + admin create
     JETED_SMOKE_ADMIN_EMAIL=... JETED_SMOKE_ADMIN_PASSWORD=... python tools/live_smoke.py
 
 Emailed links are read from the email_outbox table (there is no mail worker until B5). Run from the backend directory.
-Reviewer invitations/reports do not exist yet (B4): that one stretch is stood in for by the real workflow engine.
+Reviewer invitation links are read from the same table; everything else (invite, decline without login, accept, reports) is HTTP.
 """
 
 from __future__ import annotations
@@ -32,6 +32,12 @@ ADMIN_PW = os.environ["JETED_SMOKE_ADMIN_PASSWORD"]
 PW = "Maple-Harbour-Quartz-7421"
 RUN = uuid.uuid4().hex[:6]
 results: list[tuple[bool, str]] = []
+REPORT = {
+    "scores": {"originality": 4, "methodology": 3, "significance": 4, "clarity": 5},
+    "comments_to_author": "The sampling frame needs a clearer justification and the regression tables need robust errors.",
+    "comments_to_editor": "Sound overall.",
+    "recommendation": "minor",
+}
 
 
 def check(ok: bool, what: str, extra: object = "") -> None:
@@ -92,29 +98,15 @@ def register(db: psycopg.Connection, name: str, email: str, **extra: Any) -> Non
     assert r.status_code == 204, r.text
 
 
-def simulate_review(db: psycopg.Connection, ms: str) -> None:
-    """B4 stand-in: EDITOR_ASSIGNED -> REVIEWERS_INVITED -> IN_REVIEW through the real engine, then the editor continues over HTTP."""
-    from sqlalchemy import create_engine, text
-
-    from app.policy import get_policy
-    from app.workflow import transition
-
-    eng = create_engine(DB.replace("postgresql://", "postgresql+psycopg://", 1))
-    jid = db.execute("SELECT journal_id FROM manuscripts WHERE id = %s", (ms,)).fetchone()[0]  # type: ignore[index]
-    with eng.connect() as c:
-        c.execute(text("SELECT set_config('app.journal_id', :j, false)"), {"j": str(jid)})
-        for to, role in (("REVIEWERS_INVITED", "editor"), ("IN_REVIEW", "system")):
-            transition(
-                c,
-                get_policy(),
-                manuscript_id=uuid.UUID(ms),
-                to_state=to,
-                actor_role=role,
-                actor_id=None,
-                journal_id=jid,
-                note="live smoke stand-in for B4",
-            )
-            c.commit()
+def review_token(db: psycopg.Connection, email: str) -> str:
+    row = db.execute(
+        "SELECT body FROM email_outbox WHERE to_address = %s AND template = 'review_invitation' ORDER BY id DESC LIMIT 1",
+        (email,),
+    ).fetchone()
+    assert row, f"no review invitation queued for {email}"
+    m = re.search(r"token=([\w\-]+)", row[0])
+    assert m
+    return m.group(1)
 
 
 def state(db: psycopg.Connection, ms: str) -> str:
@@ -140,11 +132,24 @@ def main() -> int:
     check(r.status_code == 401, "wrong credentials -> 401 (same text for unknown user)")
 
     print("2. Accounts: register + emailed verification link (read from outbox) + roles + MFA")
-    emails = {k: f"{k}.{RUN}@example.org" for k in ("author", "editor", "eic", "author2")}
-    names = {"author": "Amina Uwase", "editor": "Jean Mugabo", "eic": "Grace Ingabire", "author2": "Peter Habimana"}
+    emails = {k: f"{k}.{RUN}@example.org" for k in ("author", "editor", "eic", "author2", "rev1", "rev2", "rev3")}
+    names = {
+        "author": "Amina Uwase",
+        "editor": "Jean Mugabo",
+        "eic": "Grace Ingabire",
+        "author2": "Peter Habimana",
+        "rev1": "Dr Ruth Kamau",
+        "rev2": "Dr Samuel Okello",
+        "rev3": "Dr Esther Nsengiyumva",
+    }
     for k, e in emails.items():
         # editor and EiC come from other institutions: the same-institution conflict rule (correctly) blocks UoK colleagues
-        register(db, names[k], e, **({"affiliation": "Makerere University"} if k in ("editor", "eic") else {}))
+        register(
+            db,
+            names[k],
+            e,
+            **({"affiliation": "Makerere University"} if k in ("editor", "eic", "rev1", "rev2", "rev3") else {}),
+        )
     r = httpx.post(BASE + "/api/v1/auth/login", json={"email": emails["author"], "password": PW}, timeout=30)
     check(r.status_code == 200 and r.json()["status"] == "ok", "verified author can sign in without MFA")
     adm = Session("admin")
@@ -153,9 +158,20 @@ def main() -> int:
     )
     adm.enrol_mfa()
     uid = {k: str(db.execute("SELECT id FROM users WHERE email = %s", (e,)).fetchone()[0]) for k, e in emails.items()}  # type: ignore[index]
-    for k, role in (("editor", "editor"), ("eic", "eic")):
+    for k, role in (
+        ("editor", "editor"),
+        ("eic", "eic"),
+        ("rev1", "reviewer"),
+        ("rev2", "reviewer"),
+        ("rev3", "reviewer"),
+    ):
         r = adm.req("PUT", f"/admin/users/{uid[k]}/roles", json={"roles": [role]})
         check(r.status_code == 200, f"admin grants {role} role", r.text)
+    for k in ("rev1", "rev2", "rev3"):  # reviewer profiles have no API until the B7 portal; seeded like the CLI would
+        db.execute(
+            "INSERT INTO reviewer_profiles (user_id, keywords, available, max_active) VALUES (%s, %s, true, 3)",
+            (uid[k], ["enterprise", "digital payments"]),
+        )
     staff: dict[str, Session] = {}
     for k in ("editor", "eic"):
         s = Session(k)
@@ -256,16 +272,100 @@ def main() -> int:
     check(other.get(f"/manuscripts/{ms}").status_code == 404, "unrelated author still sees nothing")
     r = ed.post(f"/manuscripts/{ms}/decision", json={"type": "accept", "letter": "Accepted without any review at all."})
     check(r.status_code == 409, "decision before review is refused (wrong state)", r.text[:120])
-    simulate_review(db, ms)
-    check(state(db, ms) == "IN_REVIEW", "(B4 stand-in) manuscript is now IN_REVIEW")
-    r = ed.post(f"/manuscripts/{ms}/to-decision")
-    check(r.status_code == 200, "editor moves to decision", r.text[:160])
+
+    print("4b. Peer review over HTTP (B4)")
+    r = ed.get(f"/manuscripts/{ms}/reviewer-suggestions")
+    check(r.status_code == 200 and len(r.json()) >= 3, "editor gets ranked reviewer suggestions", r.text[:160])
+    asg: dict[str, str] = {}
+    for k in ("rev1", "rev2", "rev3"):
+        r = ed.post(f"/manuscripts/{ms}/invitations", json={"reviewer_id": uid[k]})
+        check(r.status_code == 201, f"editor invites {k}", r.text[:200])
+        asg[k] = r.json()["assignment_id"]
+    check(state(db, ms) == "REVIEWERS_INVITED", "state is REVIEWERS_INVITED")
+    check(
+        author.get(f"/manuscripts/{ms}/reviews").status_code in (403, 404),
+        "author cannot list reviews/reviewer identities",
+    )
+    tok = {k: review_token(db, emails[k]) for k in ("rev1", "rev2", "rev3")}
+    # exit criterion: decline works with only the emailed link -- a bare client with no cookie, no session, no CSRF
+    r = httpx.post(
+        BASE + "/api/v1/reviews/invitations/respond",
+        json={"token": tok["rev3"], "accept": False, "reason": "Outside my area this term"},
+        timeout=30,
+    )
+    check(
+        r.status_code == 200 and r.json()["status"] == "declined", "reviewer declines WITHOUT logging in", r.text[:160]
+    )
+    r = httpx.post(
+        BASE + "/api/v1/reviews/invitations/respond", json={"token": tok["rev3"], "accept": False}, timeout=30
+    )
+    check(
+        r.status_code == 400 and "invalid_token" in r.text, "the used decline link is dead (single use)", r.status_code
+    )
+    r = httpx.post(
+        BASE + "/api/v1/reviews/invitations/respond", json={"token": tok["rev1"], "accept": True}, timeout=30
+    )
+    check(r.status_code == 401, "accepting without signing in is refused, link stays valid", r.text[:160])
+    rv: dict[str, Session] = {}
+    for k in ("rev1", "rev2"):
+        s_ = Session(k)
+        st = s_.login(emails[k], PW)["status"]
+        if st == "mfa_enrollment_required":
+            s_.enrol_mfa()
+        rv[k] = s_
+    r = rv["rev2"].post("/reviews/invitations/respond", json={"token": tok["rev1"], "accept": True})
+    check(r.status_code == 403, "another account cannot use someone else's invitation", r.text[:160])
+    for k in ("rev1", "rev2"):
+        r = rv[k].post("/reviews/invitations/respond", json={"token": tok[k], "accept": True})
+        check(r.status_code == 200 and r.json()["status"] == "accepted", f"{k} accepts (signed in)", r.text[:160])
+    check(state(db, ms) == "IN_REVIEW", "two reviewers confirmed -> system moves the paper to IN_REVIEW")
+    r = rv["rev1"].get("/reviews/assignments")
+    check(r.status_code == 200 and len(r.json()) == 1, "reviewer sees exactly their own assignment", r.text[:160])
+    detail = rv["rev1"].get(f"/reviews/{asg['rev1']}")
+    check(detail.status_code == 200, "reviewer opens the assignment", detail.text[:160])
+    blob = detail.text
+    check(
+        "Amina Uwase" not in blob and emails["author"] not in blob and "University of Kigali" not in blob,
+        "assignment view reveals nothing about the authors (double-blind)",
+    )
+    rr = rv["rev1"].get(f"/manuscripts/{ms}")
+    check(
+        rr.status_code in (403, 404) and "Digital adoption" not in rr.text,
+        "reviewer cannot use the editorial manuscript endpoint",
+        rr.status_code,
+    )
+    check(rv["rev2"].get(f"/reviews/{asg['rev1']}").status_code == 404, "reviewer cannot open a colleague's assignment")
+    r = rv["rev1"].post(f"/reviews/{asg['rev1']}/report", json={**REPORT, "comments_to_author": "too short"})
+    check(r.status_code == 422, "a thin report is refused", r.text[:120])
+    for k in ("rev1", "rev2"):
+        r = rv[k].post(f"/reviews/{asg[k]}/report", json={**REPORT, "comments_to_editor": f"CONFIDENTIAL {k}"})
+        check(r.status_code in (200, 201), f"{k} submits a report", r.text[:160])
+    r = rv["rev1"].post(f"/reviews/{asg['rev1']}/report", json=REPORT)
+    check(r.status_code == 409, "a report cannot be submitted twice", r.text[:120])
+    check(state(db, ms) == "DECISION_PENDING", "last report in -> system moves the paper to DECISION_PENDING")
+    r = ed.get(f"/manuscripts/{ms}/reviews")
+    check(
+        r.status_code == 200
+        and sorted(i["status"] for i in r.json()["items"]) == ["declined", "submitted", "submitted"]
+        and "CONFIDENTIAL rev1" in r.text,
+        "editor reads reports with identities",
+        r.text[:160],
+    )
+    check(
+        "Reviewer 1" not in author.get(f"/manuscripts/{ms}").text,
+        "author sees no reviewer comments before the editor decides",
+    )
     r = ed.post(
         f"/manuscripts/{ms}/decision",
         json={"type": "minor", "letter": "Please address the reviewers' comments on the sampling frame."},
     )
     check(r.status_code == 200, "minor-revision decision with letter", r.text[:200])
     check(state(db, ms) == "MINOR_REVISION", "state is MINOR_REVISION")
+    body = author.get(f"/manuscripts/{ms}").text
+    check(
+        "Reviewer 1" in body and "Dr Ruth Kamau" not in body and "CONFIDENTIAL" not in body,
+        "after the decision the author sees anonymised comments only",
+    )
     r = author.post(
         f"/manuscripts/{ms}/revision", json={"response": "We have revised the sampling section as requested."}
     )

@@ -284,16 +284,17 @@ def get_manuscript(
         return {**base, "subject": row.subject}
     if view == "owner" and not any(policy.can(r, "ms.track.own") for r in ctx.roles):
         raise Problem(403, "forbidden", "You do not have permission for this action.")
+    show_authors = view == "owner" or any(policy.can(r, "identity.author") for r in ctx.roles)
     base.update(
         title=row.title,
         abstract=row.abstract,
         keywords=row.keywords,
         subject=row.subject,
         jel=row.jel,
-        funding=row.funding,
         draft_version=row.draft_version,
     )
-    show_authors = view == "owner" or any(policy.can(r, "identity.author") for r in ctx.roles)
+    if show_authors:  # a funding statement can name the authors, so it follows the same rule as the author list
+        base["funding"] = row.funding
     if show_authors:
         base["authors"] = [
             dict(a)
@@ -350,6 +351,24 @@ def get_manuscript(
         )
     ]
     if view == "owner":
+        # Anonymised reviewer comments, and ONLY for a round that has an editorial decision (the editor, not the reviewer,
+        # speaks to the author first). Neither identity, nor scores, nor recommendation, nor the note to the editor.
+        feedback = conn.execute(
+            text(
+                "SELECT ra.round, rr.comments_to_author FROM review_reports rr JOIN review_assignments ra ON ra.id = rr.assignment_id "
+                "WHERE ra.manuscript_id = :m AND EXISTS (SELECT 1 FROM editorial_decisions d WHERE d.manuscript_id = ra.manuscript_id AND d.round = ra.round) "
+                "ORDER BY ra.round, md5(ra.id::text)"
+            ),
+            {"m": ms_id},
+        ).all()
+        seen: dict[int, int] = {}
+        reviews_out = []
+        for fb in feedback:
+            seen[fb.round] = seen.get(fb.round, 0) + 1
+            reviews_out.append(
+                {"round": fb.round, "label": f"Reviewer {seen[fb.round]}", "comments": fb.comments_to_author}
+            )
+        base["reviewer_comments"] = reviews_out
         # Counts only (identity firewall): the author never learns who the reviewers are.
         prog = (
             conn.execute(
