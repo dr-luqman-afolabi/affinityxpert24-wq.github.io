@@ -19,3 +19,6 @@ label { display:block; margin:12px 0 4px; font-weight:600; } input { width:100%;
 ol.steps { list-style:none; padding:0; } ol.steps li { padding:6px 0 6px 28px; position:relative; }
 ol.steps li::before { content:"○"; position:absolute; left:4px; } ol.steps li.done::before { content:"●"; color:#1f7a4d; } ol.steps li.current { font-weight:700; } ol.steps li.current::before { content:"▶"; color:var(--accent); }
 .tag { background:var(--surface); border-radius:4px; padding:2px 8px; font-size:14px; margin-right:6px; display:inline-block; }
+button.linklike { background:none; border:0; padding:0; color:var(--accent); text-decoration:underline; cursor:pointer; font:inherit; }
+ol.wizard li { display:inline-block; padding:4px 12px 4px 24px; }
+fieldset.card { border:1px solid var(--border, #d6d6d6); }

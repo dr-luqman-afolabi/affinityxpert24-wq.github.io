@@ -15,7 +15,7 @@ security:
 paths:
   /meta:
     get:
-      summary: Public, non-sensitive platform metadata (states, reminder ladder, default deadlines)
+      summary: Public, non-sensitive platform metadata (states, reminder ladder, default deadlines, and the submission form's rules - declarations, limits, allowed file types, subjects, CRediT roles)
       security: []
       x-roles: [public]
       responses: { '200': { description: Metadata } }

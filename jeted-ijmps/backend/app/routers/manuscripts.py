@@ -36,6 +36,15 @@ from app.workflow import notify_role, transition
 log = logging.getLogger("jeted.manuscripts")
 router = APIRouter(tags=["manuscripts"])
 
+# Subject areas offered on the submission form (mirrors the prototype's site/js/config.js; the journal owner can change this list).
+SUBJECTS = (
+    "Enterprise and entrepreneurship",
+    "Technology and innovation",
+    "Development economics",
+    "Trade and regional integration",
+    "Finance and financial inclusion",
+    "Public policy and governance",
+)
 CREDIT_ROLES = frozenset(
     [
         "conceptualization",

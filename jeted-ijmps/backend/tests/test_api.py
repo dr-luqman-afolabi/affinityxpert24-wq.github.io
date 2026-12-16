@@ -57,6 +57,12 @@ def test_meta_is_public_and_does_not_leak_permissions() -> None:
     body = client().get("/api/v1/meta").json()
     assert "ACCEPTED" in body["states"] and body["reminder_ladder"]
     assert "permissions" not in body and "transitions" not in body
+    sub = body["submission"]  # what the submission form needs; nothing about people or permissions
+    assert [d["key"] for d in sub["declarations"]][:2] == ["originality", "ethics"] and all(
+        d["text"] for d in sub["declarations"]
+    )
+    assert sub["keywords_min"] == 3 and sub["abstract_min_chars"] == 50 and "docx" in sub["allowed_ext"]
+    assert "manuscript" in sub["file_kinds"] and sub["subjects"] and "methodology" in sub["credit_roles"]
 
 
 @pytest.mark.parametrize("path", ["/api/docs", "/api/openapi.json"])

@@ -43,3 +43,41 @@ export type Tracker = {
   review_progress?: { reviewers_confirmed: number; invitations_pending: number; reports_received: number };
 };
 export type Problem = { code?: string; detail?: string; title?: string; status?: number };
+
+export type SubmissionRules = {
+  declarations: { key: string; text: string }[];
+  abstract_min_chars: number;
+  keywords_min: number;
+  max_file_mb: number;
+  allowed_ext: string[];
+  credit_roles: string[];
+  subjects: string[];
+  file_kinds: string[];
+};
+export type Meta = { submission: SubmissionRules };
+export type DraftAuthor = {
+  name: string;
+  affiliation: string;
+  email: string | null;
+  orcid: string | null;
+  corresponding: boolean;
+  credit_roles: string[];
+};
+export type ManuscriptFile = { id: string; kind: string; version: number; name: string; size_bytes: number; scan: string; uploaded_at: string };
+export type ManuscriptDetail = {
+  id: string;
+  tracking_no: string | null;
+  state: string;
+  title: string;
+  abstract: string;
+  keywords: string[];
+  subject: string | null;
+  jel: string[];
+  funding?: string | null;
+  draft_version: number;
+  authors?: DraftAuthor[];
+  declarations: Record<string, boolean>;
+  files: ManuscriptFile[];
+};
+export type SubmitResult = { id: string; tracking_no: string; state: string; technical_check?: string; hold?: string[] };
+export type FieldProblem = { field: string; message: string };

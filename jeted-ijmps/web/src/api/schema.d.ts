@@ -11,7 +11,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Public, non-sensitive platform metadata (states, reminder ladder, default deadlines) */
+        /** Public, non-sensitive platform metadata (states, reminder ladder, default deadlines, and the submission form's rules - declarations, limits, allowed file types, subjects, CRediT roles) */
         get: {
             parameters: {
                 query?: never;

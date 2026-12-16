@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import uuid
 from collections.abc import Awaitable, Callable
+from typing import get_args
 
 from fastapi import FastAPI, Request, Response
 from fastapi.responses import JSONResponse
@@ -24,6 +25,7 @@ from app.routers import manuscripts as manuscripts_router
 from app.routers import production as production_router
 from app.routers import public as public_router
 from app.routers import reviews as reviews_router
+from app.routers.manuscripts import CREDIT_ROLES, SUBJECTS, UploadKind
 from app.scan import Scanner, make_scanner
 from app.storage import Storage, make_storage
 
@@ -102,6 +104,16 @@ def create_app(
             "states": sorted(policy.states),
             "reminder_ladder": [{"step": s, "offset_days": o} for s, o in policy.reminder_ladder],
             "default_deadlines_days": policy.default_deadlines_days,
+            "submission": {  # what the submission form needs to show and check before it asks the server
+                "declarations": policy.raw["declarations"],
+                "abstract_min_chars": policy.abstract_min_chars,
+                "keywords_min": policy.keywords_min,
+                "max_file_mb": policy.max_file_mb,
+                "allowed_ext": sorted(policy.allowed_ext),
+                "credit_roles": sorted(CREDIT_ROLES),
+                "subjects": list(SUBJECTS),
+                "file_kinds": list(get_args(UploadKind)),
+            },
         }
 
     return app

@@ -186,6 +186,129 @@ const ok = (c, m) => { if (!c) throw new Error(m || "assertion failed"); };
     await ctx.close();
   }
 
+  console.log("Author submission (wizard)");
+  {
+    const { ctx, page } = await newPage();
+    let draftUrl = "";
+    await check("an author signs in and starts a new submission", async () => {
+      await page.goto(WEB + "/login");
+      await page.getByLabel("Email address").fill(seed.author);
+      await page.getByLabel("Password").fill(seed.password);
+      await page.getByRole("button", { name: "Sign in" }).click();
+      await page.waitForURL("**/portal");
+      await page.getByRole("link", { name: "Start a new submission" }).click();
+      await page.waitForURL("**/portal/submissions/*");
+      draftUrl = page.url();
+      await page.getByRole("heading", { name: "New submission" }).waitFor();
+    });
+    await check("submitting an empty draft is blocked on screen and lists what is missing", async () => {
+      await page.getByRole("button", { name: /Review and submit/ }).click();
+      await page.getByRole("heading", { name: "Check before you submit" }).waitFor();
+      const t = await page.locator("main ul").first().innerText();
+      ok(/title is required/i.test(t) && /abstract/i.test(t) && /keywords/i.test(t) && /manuscript file/i.test(t) && /declarations/i.test(t), t);
+    });
+    await check("the server refuses an incomplete submission too, with field problems", async () => {
+      const [resp] = await Promise.all([
+        page.waitForResponse((r) => r.url().includes("/submit") && r.request().method() === "POST"),
+        page.getByRole("button", { name: "Submit manuscript" }).click(),
+      ]);
+      ok(resp.status() === 422, "server status " + resp.status());
+      ok((await resp.json()).code === "incomplete_submission", "server code");
+      await page.locator("main ul li").first().waitFor();
+      const t = await page.locator("main ul").first().innerText();
+      ok(/Go to Details/.test(t), t);
+    });
+    await check("details step: a too-short abstract is accepted as a draft but flagged before submission", async () => {
+      await page.getByRole("button", { name: /1\. Details/ }).click();
+      await page.getByLabel("Title").fill("Mobile money and household resilience in Rwanda");
+      await page.getByLabel("Abstract").fill("Too short.");
+      await page.getByLabel("Keywords").fill("mobile money, resilience, Rwanda");
+      await page.getByLabel("Subject area").selectOption({ index: 1 });
+      await page.getByRole("button", { name: "Save and continue" }).click();
+      await page.getByLabel("Full name").first().waitFor();
+      await page.getByRole("button", { name: /Review and submit/ }).click();
+      ok(/abstract needs at least/i.test(await page.locator("main ul").first().innerText()), "abstract flagged");
+    });
+    await check("a full abstract is saved; reloading the page shows the saved values", async () => {
+      await page.getByRole("button", { name: /1\. Details/ }).click();
+      await page.getByLabel("Abstract").fill("We examine how mobile money adoption changes the ability of rural and urban households in Rwanda to absorb income shocks, using survey data and a difference-in-differences design.");
+      await page.getByRole("button", { name: "Save and continue" }).click();
+      await page.getByLabel("Full name").first().waitFor();
+      await page.reload();
+      await page.getByLabel("Title").inputValue().then((v) => ok(v.startsWith("Mobile money"), "title kept: " + v));
+    });
+    await check("authors step: the signed-in author is prefilled; add a second author and save", async () => {
+      await page.getByRole("button", { name: /2\. Authors/ }).click();
+      ok((await page.getByLabel("Full name").first().inputValue()).length > 0, "prefilled name");
+      await page.getByLabel("Affiliation").first().fill("University of Kigali");
+      await page.getByRole("button", { name: "Add another author" }).click();
+      await page.getByLabel("Full name").nth(1).fill("Jean Claude Habimana");
+      await page.getByLabel("Affiliation").nth(1).fill("University of Rwanda");
+      await page.getByLabel("ORCID iD").nth(1).fill("0000-0002-1825-0097");
+      await page.getByRole("button", { name: "Save and continue" }).click();
+      await page.getByLabel("File type").waitFor();
+    });
+    await check("an invalid ORCID is refused with a message", async () => {
+      await page.getByRole("button", { name: /2\. Authors/ }).click();
+      await page.getByLabel("ORCID iD").nth(1).fill("1234");
+      await page.getByRole("button", { name: "Save and continue" }).click();
+      await page.locator("main [role=alert]").waitFor();
+      await page.getByLabel("ORCID iD").nth(1).fill("0000-0002-1825-0097");
+    });
+    await check("files step: an unsupported type is stopped before upload; a test virus is rejected by the scanner", async () => {
+      await page.getByRole("button", { name: "Save and continue" }).click();
+      await page.getByLabel("File type").waitFor();
+      await page.getByLabel("File", { exact: true }).setInputFiles({ name: "run.exe", mimeType: "application/octet-stream", buffer: Buffer.from("MZ") });
+      await page.getByRole("button", { name: "Upload" }).click();
+      ok(/not accepted/i.test(await page.locator("main [role=alert]").innerText()), "ext message");
+      const eicar = "X5O!P%@AP[4\\PZX54(P^)7CC)7}$EICAR-STANDARD-ANTIVIRUS-TEST-FILE!$H+H*";
+      await page.getByLabel("File type").selectOption("supplementary");
+      await page.getByLabel("File", { exact: true }).setInputFiles({ name: "notes.txt", mimeType: "text/plain", buffer: Buffer.from(eicar) });
+      await page.getByRole("button", { name: "Upload" }).click();
+      await page.locator("main [role=alert]").filter({ hasText: /security scan found a problem/i }).waitFor({ timeout: 8000 }).catch(async () => {
+        throw new Error("alert was: " + (await page.locator("main [role=alert]").allInnerTexts()).join(" | "));
+      });
+    });
+    await check("a real .docx uploads, is scanned clean and is listed with a download link", async () => {
+      await page.getByLabel("File type").selectOption("manuscript");
+      await page.getByLabel("File", { exact: true }).setInputFiles("/tmp/web-e2e.docx");
+      await page.getByRole("button", { name: "Upload" }).click();
+      await page.getByText(/uploaded \(security scan/i).waitFor();
+      const li = page.locator("main li", { hasText: "web-e2e.docx" });
+      await li.waitFor();
+      ok(/scan: clean/.test(await li.innerText()), await li.innerText());
+      const href = await li.getByRole("link").getAttribute("href");
+      const r = await page.evaluate(async (h) => (await fetch(h)).status, href);
+      ok(r === 200, "download " + r);
+    });
+    await check("declarations: submitting with one box unticked is refused by the server", async () => {
+      await page.getByRole("button", { name: "Continue" }).click();
+      const boxes = page.locator("input[name^=decl-]");
+      const n = await boxes.count();
+      ok(n === 7, "7 declarations, got " + n);
+      for (let i = 0; i < n - 1; i++) await boxes.nth(i).check();
+      await page.getByRole("button", { name: "Save and continue" }).click();
+      await page.getByRole("heading", { name: "Check before you submit" }).waitFor();
+      ok(/declarations must be accepted/i.test(await page.locator("main ul").first().innerText()), "flagged");
+    });
+    await check("ticking the last declaration and submitting gives a tracking number and the manuscript leaves draft", async () => {
+      await page.getByRole("button", { name: /4\. Declarations/ }).click();
+      await page.locator("input[name^=decl-]").last().check();
+      await page.getByRole("button", { name: "Save and continue" }).click();
+      await page.getByText("Everything required is in place.").waitFor();
+      await page.getByRole("button", { name: "Submit manuscript" }).click();
+      const tn = await page.getByTestId("tracking").innerText();
+      ok(/^JETED-\d{4}-\d{5}$/.test(tn), tn);
+      await page.getByRole("link", { name: "Follow its progress" }).click();
+      await page.getByRole("list", { name: "Progress" }).waitFor();
+    });
+    await check("the submitted manuscript can no longer be opened for editing", async () => {
+      await page.goto(draftUrl);
+      await page.getByText(/can no longer be edited/i).waitFor();
+    });
+    await ctx.close();
+  }
+
   console.log("Whole run");
   await check("no console or page errors", async () => ok(consoleProblems.length === 0, consoleProblems.slice(0, 3).join(" | ")));
   await check("no requests to other hosts (no CDN, fonts or analytics)", async () => ok(foreign.size === 0, [...foreign].join(", ")));

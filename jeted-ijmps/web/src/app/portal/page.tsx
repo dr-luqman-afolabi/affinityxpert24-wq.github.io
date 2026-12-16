@@ -37,13 +37,18 @@ export default function Portal() {
       <p className="muted">Signed in as {me.user?.name} · roles: {me.user?.roles.join(", ")}</p>
       {error ? <p role="alert" className="notice error">{error}</p> : null}
       <h2>Manuscripts</h2>
+      {me.user?.roles.includes("author") ? <p><Link className="btn" href="/portal/submit">Start a new submission</Link></p> : null}
       {items === null ? <p>Loading…</p> : items.length === 0 ? <p className="muted">Nothing to show yet.</p> : items.map((m) => (
         <div className="card" key={m.id}>
-          <Link href={`/portal/manuscripts/${m.id}`}><strong>{m.tracking_no}</strong>{m.title ? ` — ${m.title}` : ""}</Link>
+          {m.state === "DRAFT" ? (
+            <Link href={`/portal/submissions/${m.id}`}><strong>Draft</strong>{m.title ? ` — ${m.title}` : " — untitled"} (continue editing)</Link>
+          ) : (
+            <Link href={`/portal/manuscripts/${m.id}`}><strong>{m.tracking_no}</strong>{m.title ? ` — ${m.title}` : ""}</Link>
+          )}
           <div className="muted">State: {m.state.replaceAll("_", " ").toLowerCase()} · round {m.round}</div>
         </div>
       ))}
-      <p className="notice">Creating and editing submissions, reviewing and editorial actions are not in this new interface yet; they are still done in the current site.</p>
+      <p className="notice">Reviewing and editorial actions are not in this new interface yet; they are still done in the current site.</p>
       <p><button className="btn secondary" onClick={logout}>Sign out</button></p>
     </>
   );

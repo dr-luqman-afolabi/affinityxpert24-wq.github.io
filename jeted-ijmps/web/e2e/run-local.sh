@@ -22,6 +22,8 @@ sleep 4
 # the live smoke run creates a published article and accounts with known passwords, and exports them
 JETED_SMOKE_BASE="http://127.0.0.1:$API" JETED_SMOKE_DB="$PG/$DB" JETED_SMOKE_ADMIN_EMAIL=admin.web@example.org \
   JETED_SMOKE_ADMIN_PASSWORD='Granite-Lantern-Voyage-2026' JETED_SMOKE_EXPORT=/tmp/web-seed.json python tools/live_smoke.py | tail -3
+# a small anonymous .docx for the upload check (generated with the backend's own test helper)
+( cd "$BACK" && python -c "import sys; sys.path.insert(0,'.'); from tests.docfiles import make_docx; open('/tmp/web-e2e.docx','wb').write(make_docx())" )
 cd "$HERE"
 export JETED_API_URL="http://127.0.0.1:$API"
 node node_modules/next/dist/bin/next build >/tmp/jeted-web-e2e-build.log 2>&1  # rewrites are baked in at build time, so build with the right API URL
