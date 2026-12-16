@@ -26,9 +26,7 @@ window.JETED_CONFIG = {
                'Trade and regional integration', 'Finance and financial inclusion', 'Public policy and governance']
   },
   journals: [
-    { code: 'JETED', name: 'JETED — Enterprise, technology and economic development', active: true },
-    { code: 'EDSS', name: 'Future journal — Education and social sciences', active: false },
-    { code: 'COMP', name: 'Future journal — Computing and innovation', active: false }
+    { code: 'JETED', name: 'JETED — Enterprise, technology and economic development', active: true }
   ],
   /* Placeholder palette. Replace with University of Kigali brand tokens once supplied. */
   theme: { primary: '#14385c', primaryDark: '#0c2540', accent: '#b88a2e', surface: '#f5f7fa', ink: '#1b2430' },
