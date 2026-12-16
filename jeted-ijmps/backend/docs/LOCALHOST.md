@@ -1,6 +1,6 @@
 # Running and testing JETED locally (localhost)
 
-Two separate things run locally today. **They are not connected yet**: the website in `site/` is the prototype (data in the browser only); the real API in `backend/` has no web front end until B7. Test them side by side.
+Three things run locally. The website in `site/` is the prototype (data in the browser only). The real API in `backend/` (section B) now has a partial web front end in `web/` (section C: public pages, sign-in, author submission). Only the author flow is in the new front end; reviewing, editorial, production and admin are still API-only. Test them side by side.
 
 ## A. The prototype website (no install beyond Python or Node)
 ```bash
@@ -34,3 +34,17 @@ JETED_SMOKE_DB=postgresql://postgres@127.0.0.1:5432/jeted_live JETED_SMOKE_ADMIN
 JETED_SMOKE_ADMIN_PASSWORD='a-long-passphrase-of-your-own' python tools/live_smoke.py
 ```
 It creates new users each run; use a throw-away database. Reviewer links are read from the e-mail outbox table before the worker runs, reviewer profiles are seeded in the database (no API until B7), and the smoke starts real `app.cli worker --once` processes (export the same `JETED_*` variables as the API, including `JETED_DATABASE_URL`).
+
+## C. The new web front end (Next.js) on the real API — author submission, sign-in, public pages
+Needs Node 22 and the API from section B running on 127.0.0.1:8765. Use the same terminal-free steps below after section B.
+```bash
+cd jeted-ijmps/web
+npm ci
+export JETED_API_URL=http://127.0.0.1:8765      # baked in at build time
+npm run build && npm start                       # http://localhost:3000
+```
+* Open http://localhost:3000/login. Create an author account first: register through the API explorer (`POST /api/v1/auth/register`, then read the verification link from the `email_outbox` table as described above), or run the scripted run in section B once — with `JETED_SMOKE_EXPORT=/tmp/seed.json` it writes the e-mail addresses and the shared password of the accounts it creates (author, editor, Editor-in-Chief with a TOTP secret) and leaves a published article to look at.
+* As an author: **My portal → Start a new submission** walks the five steps. For a test upload any small `.docx`/`.pdf` works; `JETED_SCANNER=dev-eicar` accepts everything except the standard EICAR test string.
+* The browser talks only to `localhost:3000`; the app forwards `/api/v1/*` to the API, so no CORS setup is needed.
+* Automated check of all of this on one machine (DEV ONLY, needs a PostgreSQL superuser URL in `PG` and a global Playwright): `bash web/e2e/run-local.sh` — 30 checks.
+* Not covered here: Windows quirks (the scripts are bash), Docker, and any HTTPS setup (`JETED_COOKIE_SECURE=false` is for plain localhost only).
