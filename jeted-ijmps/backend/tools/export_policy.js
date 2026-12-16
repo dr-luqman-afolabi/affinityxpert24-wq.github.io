@@ -41,6 +41,7 @@ const out = {
   indexing: J.INDEXES,
   indexing_status: J.INDEX_STATUS,
   quarterly: J.QUARTERLY,
+  alert_rules: J.ALERT_RULES,
   tracking_number_format: '{journal}-{YYYY}-{seq:05d}'
 };
 const file = path.join(__dirname, '..', 'policy.json'), text = JSON.stringify(out, null, 2) + '\n';

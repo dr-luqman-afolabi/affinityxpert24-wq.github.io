@@ -276,6 +276,42 @@ const ok = (c, m) => { if (c) { passes++; console.log('  ✓', m); } else { fail
   await as('eic'); await go('#/report'); await pg.reload(); await pg.waitForSelector('#main h1');
   await pg.selectOption('[data-filter="repA"]', 'management'); await pg.waitForSelector('#main h1');
   { const t = await text(); ok(/University management/.test(t) && /withheld/.test(t) && /This copy is for University management/.test(t), 'the audience picker switches the page to the management copy'); }
+  console.log('Automated alerts');
+  { const q = await J(() => {
+    const j = JETED, keep = j.indexingReport, out = {}, plus = n => new Date(j.now() + n * 86400000).toISOString().slice(0, 10);
+    const ix = (id, o) => Object.assign({ id, name: id.toUpperCase(), status: 'not_configured', verdict: 'gaps', deadline: '', overdue: false, outstanding: 0, action: '', owner: '' }, o);
+    let list; const reset = () => { list = [ix('a', { deadline: plus(-3), overdue: true, outstanding: 2, owner: 'Ada' }), ix('b', { deadline: plus(10), outstanding: 1 }), ix('c', { deadline: plus(15), outstanding: 1 }), ix('d', { deadline: plus(0), outstanding: 3 }), ix('e', { deadline: plus(5), outstanding: 0 }), ix('f', { status: 'action_required', action: 'Send the form', owner: 'Ada' }), ix('g', { status: 'action_required' }), ix('h', { verdict: 'ready' }), ix('i', { verdict: 'ready', status: 'under_review' }), ix('j', { verdict: 'ready', status: 'confirmed' }), ix('k', { verdict: 'ready', status: 'configured' })]; }; reset();
+    j.indexingReport = () => ({ indexes: list, facts: {}, monitor: [{ key: 'metadata', label: 'Metadata completeness', value: '60%', status: 'gap', detail: 'Abstract, three keywords and an affiliation.' }, { key: 'doi', label: 'DOI registration success', value: '90%', status: 'watch', detail: '' }, { key: 'intl', label: 'International authors', value: 'none yet', status: 'unknown', detail: '' }] });
+    const mails = () => j.state.outbox.filter(m => /^JETED alerts/.test(m.subject));
+    try {
+      const a = j.alerts(); out.keys = a.map(x => x.key + ':' + x.severity);
+      const by = k => (a.find(x => x.key === k) || {}).detail;
+      out.detail = [by('deadline_overdue:a'), by('deadline_soon:b'), by('deadline_soon:d'), by('action_required:f'), by('action_required:g'), by('no_owner:g'), by('monitor_gap:metadata')];
+      j.state.alertsNotified = []; const n0 = mails().length;
+      j.asSystem(j.runAlerts); out.first = mails().length - n0; out.subject = mails().slice(-1)[0].subject; out.body = mails().slice(-1)[0].body;
+      j.asSystem(j.runAlerts); out.again = mails().length - n0;
+      list = list.filter(x => x.id !== 'f'); j.asSystem(j.runAlerts); out.afterClear = mails().length - n0; out.seenShrank = !j.state.alertsNotified.includes('action_required:f');
+      reset(); j.asSystem(j.runAlerts); out.returned = mails().length - n0; out.returnSubject = mails().slice(-1)[0].subject;
+      j.state.settings.automation.alerts = false; j.state.alertsNotified = []; j.asSystem(j.runAlerts); out.off = mails().length - n0; out.stillListed = j.alerts().length;
+      j.state.settings.automation.alerts = true; j.state.alertsNotified = [];
+    } finally { j.indexingReport = keep; }
+    return out; });
+    ok(JSON.stringify(q.keys) === JSON.stringify(['action_required:f:high', 'action_required:g:high', 'deadline_overdue:a:high', 'deadline_soon:b:medium', 'deadline_soon:d:medium', 'monitor_gap:metadata:medium', 'no_owner:g:medium', 'ready_to_apply:h:info', 'ready_to_apply:k:info']), 'alert rules: overdue, near (14 days or fewer, documents outstanding), action required, no owner, a measure in gap, ready to apply; high first (' + q.keys + ')');
+    ok(q.detail[0] === 'Deadline ' + q.detail[0].slice(9, 19) + ', with 2 documents still outstanding.' && /, in 10 days, with 1 document still outstanding\.$/.test(q.detail[1]) && /, today, with 3 documents still outstanding\.$/.test(q.detail[2]), 'alert wording: documents counted, days away stated (' + q.detail.slice(0, 3) + ')');
+    ok(q.detail[3] === 'Next action: Send the form. Owner: Ada.' && q.detail[4] === 'Next action: none recorded. Owner: none recorded.' && /no owner is recorded/.test(q.detail[5]) && /^60%\. Abstract/.test(q.detail[6]), 'alert wording: next action and owner, or "none recorded"');
+    ok(q.first === 1 && /^JETED alerts: 9 new \(3 high\)$/.test(q.subject) && /^\[HIGH\] /.test(q.body) && /Simulated email/.test(q.body), 'new alerts go to the Editor-in-Chief once, in one message that counts the high ones (' + q.subject + ')');
+    ok(q.again === 1, 'running again with nothing new sends nothing');
+    ok(q.afterClear === 1 && q.seenShrank, 'an alert that clears is forgotten and sends nothing');
+    ok(q.returned === 2 && /^JETED alerts: 1 new \(1 high\)$/.test(q.returnSubject), 'an alert that returns after clearing is sent again (' + q.returnSubject + ')');
+    ok(q.off === 2 && q.stillListed === 9, 'with the switch off nothing is sent, but the alert list stays up to date'); }
+  await as('eic'); await go('#/alerts');
+  { const t = await text(); ok(/Alerts/.test(t) && /The rules/.test(t) && /Application deadline has passed/.test(t) && /Open the Indexing page|No alerts/.test(t), 'the Editor-in-Chief opens the alerts page with the rules listed');
+    ok(await pg.evaluate(() => /Alerts \(\d+\)/.test(document.querySelector('nav[aria-label="Main"]').innerText) === (JETED.alerts().length > 0)), 'the menu shows how many alerts are open'); }
+  await as('a1'); ok(await pg.evaluate(() => { const h = JETED.ui.routes.alerts(); return h.includes('cannot open') && !h.includes('The rules'); }), 'an author cannot open the alerts page');
+  await as('e1'); ok(await pg.evaluate(() => JETED.ui.routes.alerts().includes('cannot open')), 'an editor cannot open the alerts page');
+  await as('eic'); await go('#/admin'); ok(/Email the Editor-in-Chief when a new alert appears/.test(await text()), 'the automation policy has a switch for alerts');
+  { const real = await J(() => { const j = JETED; j.state.alertsNotified = []; const n = j.state.outbox.filter(m => /^JETED alerts/.test(m.subject)).length; j.asSystem(j.runScheduler); return { listed: j.alerts().length, sent: j.state.outbox.filter(m => /^JETED alerts/.test(m.subject)).length - n }; });
+    ok(real.listed === 0 ? real.sent === 0 : real.sent === 1, 'the scheduler pass sends the alerts that are open (' + real.listed + ' open, ' + real.sent + ' sent)'); }
   await pg.reload(); await pg.waitForSelector('#main h1');
   ok(errs.filter(e => !/favicon/.test(e)).length === 0, 'no console or page errors' + (errs.length ? ': ' + errs.slice(0, 3).join(' | ') : ''));
 

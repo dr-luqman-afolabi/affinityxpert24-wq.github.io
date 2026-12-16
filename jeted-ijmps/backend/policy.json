@@ -366,7 +366,8 @@
     "autoScreen": true,
     "autoProduction": true,
     "autoPublish": true,
-    "autoDecide": true
+    "autoDecide": true,
+    "alerts": true
   },
   "countries": {
     "AF": "Afghanistan",
@@ -1523,5 +1524,50 @@
       }
     ]
   },
+  "alert_rules": [
+    {
+      "rule": "deadline_overdue",
+      "severity": "high",
+      "label": "Application deadline has passed",
+      "def": "A service has an application deadline in the past and documents are still outstanding."
+    },
+    {
+      "rule": "deadline_soon",
+      "severity": "medium",
+      "label": "Application deadline is near",
+      "def": "A service has an application deadline within the next 14 days and documents are still outstanding."
+    },
+    {
+      "rule": "action_required",
+      "severity": "high",
+      "label": "A service is marked \"Action required\"",
+      "def": "The tracker status of a service is \"Action required\". The alert carries the recorded next action and owner."
+    },
+    {
+      "rule": "no_owner",
+      "severity": "medium",
+      "label": "Nobody is assigned",
+      "def": "A service is marked \"Action required\" but no owner is recorded."
+    },
+    {
+      "rule": "crossref_failed",
+      "severity": "high",
+      "label": "Crossref deposits have failed",
+      "def": "At least one article has a DOI deposit recorded as failed. Live system only: the prototype has no deposits.",
+      "liveOnly": true
+    },
+    {
+      "rule": "monitor_gap",
+      "severity": "medium",
+      "label": "A monitored measure is below target",
+      "def": "A measure on the Indexing page (regularity, DOI success, metadata, board, international authors, review turnaround) is in the \"gap\" state."
+    },
+    {
+      "rule": "ready_to_apply",
+      "severity": "info",
+      "label": "Every checked requirement is met",
+      "def": "All requirements the system can check for a service are met and no application has been started. A person must still confirm the service's own page."
+    }
+  ],
   "tracking_number_format": "{journal}-{YYYY}-{seq:05d}"
 }

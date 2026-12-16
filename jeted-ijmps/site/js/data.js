@@ -87,7 +87,7 @@
     const audit = []; // seed log starts empty and is hash-chained from the first demo action
     return {
       version: 1, clockDays: 0, seq: S.seq, users, manuscripts: mss, articles, issues, audit, outbox: [], notifications: [], aiLog: [], session: null,
-      settings: { deadlines: { screening: 3, assign: 2, invite: 5, review: 21, minor: 14, major: 30, decision: 7, production: 14 }, reviewMode: 'double', externalAI: false, apc: false, automation: { autoScreen: true, autoProduction: true, autoPublish: true, autoDecide: true }, indexing: { issnOnline: '', doiPrefix: '', issuesPerYear: 0, facts: { peer_review_public: true, ethics_public: true, apc_stated: true, african_published: true }, tracker: {} } }
+      settings: { deadlines: { screening: 3, assign: 2, invite: 5, review: 21, minor: 14, major: 30, decision: 7, production: 14 }, reviewMode: 'double', externalAI: false, apc: false, automation: { autoScreen: true, autoProduction: true, autoPublish: true, autoDecide: true, alerts: true }, indexing: { issnOnline: '', doiPrefix: '', issuesPerYear: 0, facts: { peer_review_public: true, ethics_public: true, apc_stated: true, african_published: true }, tracker: {} } }
     };
   };
 })();

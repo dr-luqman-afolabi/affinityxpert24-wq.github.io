@@ -567,6 +567,11 @@ paths:
       x-audit: settings.indexing
       requestBody: { required: true, content: { application/json: { schema: { type: object, additionalProperties: false, properties: { issues_per_year: { type: integer, minimum: 0, maximum: 12 }, facts: { type: object, additionalProperties: { type: boolean } }, board: { type: array, maxItems: 40, items: { type: object } }, tracker: { type: object } } } } } }
       responses: { '200': { description: 'The updated report' }, '422': { $ref: '#/components/responses/Problem' } }
+  /admin/alerts:
+    get:
+      summary: The alerts open now, most serious first (application deadlines, services marked Action required, measures below target, failed Crossref deposits, services ready to apply). Worked out from the Indexing data; nothing is sent to any outside service. New alerts are also sent once to the Editor-in-Chief by the worker unless the journal's automation switch "alerts" is off.
+      x-roles: [eic, admin]
+      responses: { '200': { description: 'Counts by level and the open alerts, each with a stable key, rule, level, title, detail and owner' } }
   /admin/reports/quarterly:
     get:
       summary: Quarterly report for the Editor-in-Chief (exact figures) or, with audience=management, for University management (counts and rates only; any figure resting on fewer than 5 cases is withheld). Omit year and quarter for the current quarter. Counts and rates only, no titles or names; nothing is sent to any outside service.

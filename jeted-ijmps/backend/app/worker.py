@@ -31,7 +31,7 @@ from typing import Any, ClassVar
 
 from sqlalchemy import Connection, Engine, text
 
-from app import audit
+from app import alerts, audit, publication
 from app.config import Settings
 from app.filepipeline import rescan_pending
 from app.mailer import queue_email
@@ -371,6 +371,24 @@ def run_reminders(engine: Engine, policy: Policy, now: datetime | None = None) -
     return total
 
 
+def run_alerts(engine: Engine, settings: Settings, policy: Policy, now: datetime | None = None) -> dict[str, int]:
+    """Tell each journal's Editor-in-Chief about alerts that are new since the last pass (see app.alerts)."""
+    now = now or utcnow()
+    total = {"alerts": 0, "recipients": 0, "errors": 0}
+    for jid in journal_ids(engine):
+        with journal_conn(engine, jid) as conn:
+            try:
+                journal = publication.journal_row(conn, jid)
+                got = alerts.notify(conn, settings, policy, journal, _eic_ids(conn, jid), now)
+                total["alerts"] += got["alerts"]
+                total["recipients"] += got["recipients"]
+            except Exception:  # one journal's failure must not stop the others
+                conn.rollback()
+                log.exception("alerts failed for journal %s", jid)
+                total["errors"] += 1
+    return total
+
+
 # =============================================================================== expiry, rescan, cleanup
 def run_expiry(engine: Engine, policy: Policy, now: datetime | None = None) -> dict[str, int]:
     now = now or utcnow()
@@ -461,6 +479,7 @@ class Worker:
     SCHEDULE: ClassVar[dict[str, int]] = {
         "mail": 0,
         "reminders": 300,
+        "alerts": 900,
         "expiry": 300,
         "rescan": 120,
         "cleanup": 3600,
@@ -484,6 +503,7 @@ class Worker:
         return {
             "mail": lambda: send_mail(self.engine, self.transport, self.settings, now),
             "reminders": lambda: run_reminders(self.engine, self.policy, now),
+            "alerts": lambda: run_alerts(self.engine, self.settings, self.policy, now),
             "expiry": lambda: run_expiry(self.engine, self.policy, now),
             "rescan": lambda: run_rescan(self.engine, self.storage, self.scanner),
             "cleanup": lambda: run_cleanup(self.engine, now),

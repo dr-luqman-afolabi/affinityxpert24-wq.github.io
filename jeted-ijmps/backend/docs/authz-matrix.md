@@ -5,6 +5,7 @@ A blank cell means **denied** (deny by default). Roles marked † are planned an
 
 | Method | Path | admin | author | editor | eic | integrity | office | production | public | reviewer | Audited |
 |---|---|---|---|---|---|---|---|---|---|---|---|
+| GET | `/admin/alerts` | ✔ |  |  | ✔ |  |  |  |  |  | read |
 | GET | `/admin/audit` | ✔ |  |  | ✔ | ✔ |  |  |  |  | read |
 | POST | `/admin/break-glass` | ✔ |  |  |  |  |  |  |  |  | yes |
 | GET | `/admin/doi-deposits` | ✔ |  |  | ✔ |  |  |  |  |  | read |

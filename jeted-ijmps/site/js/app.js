@@ -10,13 +10,14 @@
   function chrome() {
     const u = J.me(), th = C.theme, root = document.documentElement.style;
     root.setProperty('--primary', th.primary); root.setProperty('--primary-dark', th.primaryDark); root.setProperty('--accent', th.accent); root.setProperty('--surface', th.surface); root.setProperty('--ink', th.ink);
+    const nAlerts = u && ['eic', 'admin'].includes(u.role) ? J.alerts().length : 0;
     const unread = u ? J.state.notifications.filter(n => n.userId === u.id && !n.read).length : 0;
     const roles = ['author', 'reviewer', 'editor', 'eic', 'admin'], roleName = { author: 'Authors', reviewer: 'Reviewers', editor: 'Editors', eic: 'Editor-in-Chief', admin: 'Administrators' };
     const sel = `<label class="sr" for="who">Demo sign-in</label><select id="who" data-act-change="who"><option value="">${u ? 'Switch demo user…' : 'Demo sign-in…'}</option>${roles.map(r => `<optgroup label="${roleName[r]}">${J.state.users.filter(x => x.role === r && x.verified).map(x => `<option value="${x.id}"${u && u.id === x.id ? ' selected' : ''}>${esc(x.name)}</option>`).join('')}</optgroup>`).join('')}</select>`;
     $('#platformbar').innerHTML = `<span><strong>${esc(C.platform.name)}</strong> · ${esc(C.platform.subtitle)} · ${esc(C.platform.institution)}</span><span class="jlist">${C.journals.map(j => `<span class="${j.active ? 'on' : ''}" title="${esc(j.name)}">${esc(j.code)}${j.active ? '' : ' (soon)'}</span>`).join('')}</span>`;
     const link = (h, t) => `<a href="${h}"${location.hash.startsWith(h) && h !== '#/' ? ' aria-current="page"' : ''}>${t}</a>`;
     $('#hdr').innerHTML = `<a class="brand" href="#/"><span class="mark" aria-hidden="true">J</span><span><strong>${esc(C.journal.short)}</strong><small>${esc(C.journal.name)}</small></span></a>
-      <nav aria-label="Main">${link('#/', 'Home')}${link('#/about', 'About')}${link('#/issues', 'Issues')}${link('#/authors', 'For authors')}${link('#/board', 'Editorial board')}${link('#/policies', 'Policies')}${link('#/stats', 'Statistics')}${u ? link('#/dash', 'Dashboard') : link('#/portal', 'Portals')}${u && ['editor', 'eic', 'admin'].includes(u.role) ? link('#/analytics', 'Analytics') : ''}${u && ['eic', 'admin'].includes(u.role) ? link('#/admin', 'Admin') : ''}${u && ['eic', 'admin'].includes(u.role) ? link('#/indexing', 'Indexing') : ''}${u && ['eic', 'admin'].includes(u.role) ? link('#/report', 'Report') : ''}${u ? link('#/audit', 'Audit') + link('#/outbox', 'Outbox') : ''}</nav>
+      <nav aria-label="Main">${link('#/', 'Home')}${link('#/about', 'About')}${link('#/issues', 'Issues')}${link('#/authors', 'For authors')}${link('#/board', 'Editorial board')}${link('#/policies', 'Policies')}${link('#/stats', 'Statistics')}${u ? link('#/dash', 'Dashboard') : link('#/portal', 'Portals')}${u && ['editor', 'eic', 'admin'].includes(u.role) ? link('#/analytics', 'Analytics') : ''}${u && ['eic', 'admin'].includes(u.role) ? link('#/admin', 'Admin') : ''}${u && ['eic', 'admin'].includes(u.role) ? link('#/indexing', 'Indexing') : ''}${u && ['eic', 'admin'].includes(u.role) ? link('#/report', 'Report') : ''}${u && ['eic', 'admin'].includes(u.role) ? link('#/alerts', 'Alerts' + (nAlerts ? ' (' + nAlerts + ')' : '')) : ''}${u ? link('#/audit', 'Audit') + link('#/outbox', 'Outbox') : ''}</nav>
       <div class="who">${u ? `<a href="#/notifications" class="bell" aria-label="${unread} unread notifications">🔔 ${unread || ''}</a><span class="me">${esc(u.name)} <small>${esc(u.role)}</small></span> <button class="btn ghost" data-act="signout">Sign out</button>` : `<a class="btn" href="#/signup">Sign up</a>`} ${sel}</div>`;
     const off = J.state.clockDays || 0;
     $('#ftr').innerHTML = `<p><strong>${esc(C.journal.name)}</strong> · ${esc(C.platform.institution)} · ${esc(C.platform.name)} · <code>${esc(C.platform.host)}</code> · <a href="mailto:${esc(C.contact.editorialOffice)}">${esc(C.contact.editorialOffice)}</a></p>
@@ -31,7 +32,7 @@
   }
   window.addEventListener('hashchange', () => { render(); window.scrollTo(0, 0); main.focus({ preventScroll: true }); });
   const go = h => { if (location.hash === h) render(); else location.hash = h; };
-  const run = (fn, ok) => { try { const r = fn(); J.save(); if (ok) U.toast(typeof ok === 'function' ? ok(r) : ok, 'ok'); render(); return r; } catch (e) { U.toast(e.message, 'err'); } };
+  const run = (fn, ok) => { try { const r = fn(); J.asSystem(J.runAlerts); J.save(); if (ok) U.toast(typeof ok === 'function' ? ok(r) : ok, 'ok'); render(); return r; } catch (e) { U.toast(e.message, 'err'); } };
   const val = id => { const e = document.getElementById(id); return e ? e.value : ''; };
   const ms = id => J.ms(id);
 

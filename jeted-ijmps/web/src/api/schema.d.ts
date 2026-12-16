@@ -2934,6 +2934,40 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/admin/alerts": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The alerts open now, most serious first (application deadlines, services marked Action required, measures below target, failed Crossref deposits, services ready to apply). Worked out from the Indexing data; nothing is sent to any outside service. New alerts are also sent once to the Editor-in-Chief by the worker unless the journal's automation switch "alerts" is off. */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Counts by level and the open alerts, each with a stable key, rule, level, title, detail and owner */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/admin/reports/quarterly": {
         parameters: {
             query?: never;

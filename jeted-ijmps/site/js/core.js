@@ -186,6 +186,7 @@
   const LADDER = [['T-3', -3], ['T', 0], ['T+1', 1], ['T+3', 3], ['T+7', 7]];
   J.LADDER = LADDER; J.WITHDRAWABLE = WITHDRAWABLE;
   J.runScheduler = function () {
+    J.asSystem(() => { J.runAlerts(); });
     J.asSystem(() => {
       const now = J.now();
       J.state.manuscripts.forEach(ms => {
@@ -675,6 +676,51 @@
       return { id: ix.id, name: ix.name, stage: ix.stage, url: ix.url, verdict: J.indexVerdict(rows), criteria: rows, docs, status: t.status || 'not_configured', action: t.action || '', owner: t.owner || '', deadline: t.deadline || '', overdue: !!t.deadline && t.deadline < today && docs.some(d => !d.done), outstanding: docs.filter(d => !d.done).length };
     });
     return { facts, monitor: J.indexingMonitor(facts), indexes };
+  };
+  /* ---------- automated alerts ----------
+     Alerts are worked out from the Indexing page's own data (deadlines, tracker status, monitored measures), nothing else. A new alert
+     is sent once to the Editor-in-Chief; when it clears and later returns, it is sent again. The rule list is exported to policy.json,
+     so the live worker and the prototype use the same rules and severities. */
+  J.ALERT_RULES = [
+    { rule: 'deadline_overdue', severity: 'high', label: 'Application deadline has passed', def: 'A service has an application deadline in the past and documents are still outstanding.' },
+    { rule: 'deadline_soon', severity: 'medium', label: 'Application deadline is near', def: 'A service has an application deadline within the next 14 days and documents are still outstanding.' },
+    { rule: 'action_required', severity: 'high', label: 'A service is marked "Action required"', def: 'The tracker status of a service is "Action required". The alert carries the recorded next action and owner.' },
+    { rule: 'no_owner', severity: 'medium', label: 'Nobody is assigned', def: 'A service is marked "Action required" but no owner is recorded.' },
+    { rule: 'crossref_failed', severity: 'high', label: 'Crossref deposits have failed', def: 'At least one article has a DOI deposit recorded as failed. Live system only: the prototype has no deposits.', liveOnly: true },
+    { rule: 'monitor_gap', severity: 'medium', label: 'A monitored measure is below target', def: 'A measure on the Indexing page (regularity, DOI success, metadata, board, international authors, review turnaround) is in the "gap" state.' },
+    { rule: 'ready_to_apply', severity: 'info', label: 'Every checked requirement is met', def: 'All requirements the system can check for a service are met and no application has been started. A person must still confirm the service\'s own page.' }
+  ];
+  const ALERT_ORDER = { high: 0, medium: 1, info: 2 };
+  J.alertsOn = () => J.state.settings.automation.alerts !== false;
+  J.alerts = function () {
+    const rep = J.indexingReport(), today = new Date(J.now()).toISOString().slice(0, 10), sev = {}, out = [];
+    J.ALERT_RULES.forEach(r => { sev[r.rule] = r.severity; });
+    const add = (rule, subject, title, detail, owner) => out.push({ key: subject ? rule + ':' + subject : rule, rule, severity: sev[rule], title, detail, subject: subject || null, owner: owner || '' });
+    const docs = n => n + (n === 1 ? ' document' : ' documents');
+    rep.indexes.forEach(x => {
+      if (x.overdue) add('deadline_overdue', x.id, x.name + ': application deadline has passed', 'Deadline ' + x.deadline + ', with ' + docs(x.outstanding) + ' still outstanding.', x.owner);
+      else if (x.deadline && x.outstanding > 0 && x.deadline >= today) {
+        const d = Math.round((Date.parse(x.deadline) - Date.parse(today)) / 86400000);
+        if (d <= 14) add('deadline_soon', x.id, x.name + ': application deadline is near', 'Deadline ' + x.deadline + ', ' + (d === 0 ? 'today' : 'in ' + d + (d === 1 ? ' day' : ' days')) + ', with ' + docs(x.outstanding) + ' still outstanding.', x.owner);
+      }
+      if (x.status === 'action_required') {
+        add('action_required', x.id, x.name + ': action required', 'Next action: ' + (x.action || 'none recorded') + '. Owner: ' + (x.owner || 'none recorded') + '.', x.owner);
+        if (!x.owner) add('no_owner', x.id, x.name + ': nobody is assigned to the action', 'The service is marked "Action required" but no owner is recorded.', '');
+      }
+      if (x.verdict === 'ready' && ['not_configured', 'configured', 'awaiting_eligibility'].includes(x.status)) add('ready_to_apply', x.id, x.name + ': every checked requirement is met', 'Confirm against the service\'s own page before applying. This is not a promise of acceptance.', x.owner);
+    });
+    rep.monitor.filter(m => m.status === 'gap').forEach(m => add('monitor_gap', m.key, m.label + ' is below target', m.value + '. ' + m.detail, ''));
+    return out.sort((a, b) => ALERT_ORDER[a.severity] - ALERT_ORDER[b.severity] || (a.key < b.key ? -1 : 1));
+  };
+  /* Send each alert that is new since the last run, as one message to the Editor-in-Chief. Alerts that have cleared are forgotten, so a return is new again. */
+  J.runAlerts = function () {
+    if (!J.alertsOn()) return;
+    const cur = J.alerts(), seen = J.state.alertsNotified || [], fresh = cur.filter(a => !seen.includes(a.key)), eic = eicUser();
+    J.state.alertsNotified = cur.map(a => a.key);
+    if (!fresh.length || !eic) return;
+    const high = fresh.filter(a => a.severity === 'high').length;
+    J.mail(eic, 'JETED alerts: ' + fresh.length + ' new' + (high ? ' (' + high + ' high)' : ''), fresh.map(a => '[' + a.severity.toUpperCase() + '] ' + a.title + ': ' + a.detail).join('\n') + '\n\nOpen the Alerts page in the journal system to see them all.\n(Simulated email. No real message is sent.)');
+    J.audit('alerts.notified', 'journal', fresh.length + ' new alert(s) sent to the Editor-in-Chief');
   };
   /* ---------- quarterly report ----------
      A report for the Editor-in-Chief each quarter (and, in its "management" form, for University management). It uses only what the

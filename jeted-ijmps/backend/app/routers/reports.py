@@ -9,7 +9,7 @@ from fastapi import APIRouter, Depends, Query
 from fastapi.responses import HTMLResponse
 from sqlalchemy import Connection
 
-from app import publication, quarterly
+from app import alerts, publication, quarterly
 from app.config import Settings
 from app.deps import Ctx, get_conn, get_policy_dep, get_settings_dep, require
 from app.errors import Problem
@@ -72,3 +72,15 @@ def get_quarterly_html(
             "Content-Disposition": f'attachment; filename="quarterly-report-{y}-Q{q}-{audience}.html"',
         },
     )
+
+
+@router.get("/admin/alerts")
+def get_alerts(
+    conn: Conn,
+    ctx: Ctx = Depends(require("analytics")),
+    policy: Policy = Depends(get_policy_dep),
+    settings: Settings = Depends(get_settings_dep),
+) -> dict[str, Any]:
+    now = datetime.now(UTC)
+    open_alerts = alerts.current(conn, settings, policy, publication.journal_row(conn, ctx.journal.id), now)
+    return {"generated_at": now, "counts": alerts.counts(open_alerts), "alerts": open_alerts}
