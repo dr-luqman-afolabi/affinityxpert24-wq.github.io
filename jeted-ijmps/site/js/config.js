@@ -16,6 +16,14 @@ window.JETED_CONFIG = {
     issn: 'ISSN to be assigned',
     license: 'CC BY 4.0 (default, subject to institutional decision D10)',
     /* Names as supplied by the journal, spellings corrected after a public-web check (to be confirmed by the journal). Affiliation (University of Kigali) as stated by the journal; biographies not yet supplied. */
+    /* Proposed article types and lengths (benchmarked against African business/economics journals, whose research-article limits run roughly 5,000-10,000 words). Editorial Board to confirm. */
+    articleTypes: [
+      { name: 'Research article', words: '6,000–9,000', note: 'Original empirical or theoretical work with a clear contribution to a named literature.' },
+      { name: 'Case study', words: '4,000–6,000', note: 'An enterprise, programme or policy examined in depth, with the method and evidence stated.' },
+      { name: 'Policy and practice note', words: '3,000–4,500', note: 'Evidence-based implications for government, regulators, enterprises or development partners.' },
+      { name: 'Review article', words: '6,000–9,000', note: 'Systematic or structured review of a defined body of evidence; the search method is reported.' },
+      { name: 'Research note', words: '2,000–3,500', note: 'A focused result, replication or data note.' }
+    ],
     editorInChief: { name: 'Dr Luqman Afolabi', affiliation: 'University of Kigali' },
     board: [{ name: 'Prof. Ogechi Adeola', affiliation: 'University of Kigali' }, { name: 'Prof. Nnamdi Madichie', affiliation: 'University of Kigali' }, { name: 'Prof. James Baba Abugre', affiliation: 'University of Kigali' }, { name: 'Prof. George Kimathi', affiliation: 'University of Kigali' }],
     scope: ['enterprise', 'entrepreneurship', 'msme', 'sme', 'technology', 'digital', 'fintech', 'finance',
