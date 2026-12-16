@@ -84,6 +84,15 @@ def page(a: Article) -> str:
         else ""
     )
     lic = f"<dt>Licence</dt><dd>{escape(a.license)}</dd>"
+    dates = "".join(
+        f"<dt>{label}</dt><dd>{str(v)[:10]}</dd>"
+        for label, v in (
+            ("Received", a.extra.get("received_at")),
+            ("Revised", a.extra.get("revised_at")),
+            ("Accepted", a.extra.get("accepted_at")),
+        )
+        if v
+    )
     retr = '<p class="retracted"><strong>This article has been retracted.</strong></p>' if a.retracted else ""
     keywords = ", ".join(escape(one_line(k)) for k in a.keywords)
     return (
@@ -94,6 +103,6 @@ def page(a: Article) -> str:
         f"<p>{escape(one_line(a.journal_title))} · Vol. {a.volume}, No. {a.issue} ({a.year})</p>"
         f"<h1>{escape(one_line(a.title))}</h1>{retr}<ul>{authors}</ul><h2>Abstract</h2>{abstract}"
         f"<p><strong>Keywords:</strong> {keywords}</p>"
-        f"<dl><dt>Published</dt><dd>{a.published_at:%Y-%m-%d}</dd>{doi}{lic}</dl>"
+        f"<dl>{dates}<dt>Published</dt><dd>{a.published_at:%Y-%m-%d}</dd>{doi}{lic}</dl>"
         f'<p><a href="{escape(a.pdf_url, quote=True)}">Download PDF</a></p></body></html>'
     )

@@ -31,6 +31,7 @@ MANUAL_FACTS = (
     "english_abstracts",
     "ajol_permissions",
     "african_published",
+    "repec_archive",
 )
 VERDICT_TEXT = {
     "gaps": "Not ready: gaps to close",
@@ -341,6 +342,9 @@ def report(
                 "verdict": verdict([r["status"] for r in rows]),
                 "criteria": rows,
                 "docs": docs,
+                "status": t.get("status") or "not_configured",
+                "action": t.get("action") or "",
+                "owner": t.get("owner") or "",
                 "deadline": deadline,
                 "overdue": bool(deadline) and deadline < day and any(not d["done"] for d in docs),
                 "outstanding": sum(1 for d in docs if not d["done"]),

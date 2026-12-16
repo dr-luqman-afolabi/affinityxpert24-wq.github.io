@@ -751,6 +751,170 @@
       ]
     },
     {
+      "id": "base",
+      "name": "BASE",
+      "stage": "Discovery configuration",
+      "url": "https://www.base-search.net/about/en/suggest.php",
+      "docs": [
+        "Harvesting registration request to BASE"
+      ],
+      "criteria": [
+        {
+          "id": "has_articles",
+          "label": "At least one article is published",
+          "fact": "published_count",
+          "op": "gte",
+          "value": 1
+        },
+        {
+          "id": "oai_ok",
+          "label": "The OAI-PMH feed lists every published article without errors",
+          "fact": "oai_ok",
+          "op": "true"
+        }
+      ]
+    },
+    {
+      "id": "core",
+      "name": "CORE",
+      "stage": "Discovery configuration",
+      "url": "https://core.ac.uk/services/",
+      "docs": [
+        "Provider onboarding request to CORE"
+      ],
+      "criteria": [
+        {
+          "id": "oai_ok",
+          "label": "The OAI-PMH feed lists every published article without errors",
+          "fact": "oai_ok",
+          "op": "true"
+        },
+        {
+          "id": "open_licence",
+          "label": "Every article states an open licence",
+          "fact": "open_license_share",
+          "op": "gte",
+          "value": 1
+        },
+        {
+          "id": "meta_complete",
+          "label": "Article metadata is complete",
+          "fact": "metadata_complete_share",
+          "op": "gte",
+          "value": 0.95,
+          "benchmark": true
+        }
+      ]
+    },
+    {
+      "id": "semanticscholar",
+      "name": "Semantic Scholar",
+      "stage": "Discovery configuration",
+      "url": "https://www.semanticscholar.org/",
+      "docs": [],
+      "criteria": [
+        {
+          "id": "has_articles",
+          "label": "At least one article is published",
+          "fact": "published_count",
+          "op": "gte",
+          "value": 1
+        },
+        {
+          "id": "doi_share",
+          "label": "Every published article has a DOI",
+          "fact": "doi_share",
+          "op": "gte",
+          "value": 1
+        },
+        {
+          "id": "landing_ok",
+          "label": "Every article page carries the citation metadata tags and a PDF link",
+          "fact": "landing_ok_share",
+          "op": "gte",
+          "value": 1
+        }
+      ]
+    },
+    {
+      "id": "dimensions",
+      "name": "Dimensions",
+      "stage": "Discovery configuration",
+      "url": "https://www.dimensions.ai/",
+      "docs": [],
+      "criteria": [
+        {
+          "id": "has_articles",
+          "label": "At least one article is published",
+          "fact": "published_count",
+          "op": "gte",
+          "value": 1
+        },
+        {
+          "id": "doi_share",
+          "label": "Every published article has a DOI",
+          "fact": "doi_share",
+          "op": "gte",
+          "value": 1
+        },
+        {
+          "id": "meta_complete",
+          "label": "Article metadata is complete",
+          "fact": "metadata_complete_share",
+          "op": "gte",
+          "value": 0.95,
+          "benchmark": true
+        }
+      ]
+    },
+    {
+      "id": "road",
+      "name": "ROAD",
+      "stage": "Registration follows the ISSN",
+      "url": "https://road.issn.org/",
+      "docs": [],
+      "criteria": [
+        {
+          "id": "issn_online",
+          "label": "An online ISSN is registered",
+          "fact": "issn_online",
+          "op": "true"
+        },
+        {
+          "id": "open_licence",
+          "label": "Every article states an open licence",
+          "fact": "open_license_share",
+          "op": "gte",
+          "value": 1
+        }
+      ]
+    },
+    {
+      "id": "repec",
+      "name": "RePEc",
+      "stage": "Subject discovery",
+      "url": "https://ideas.repec.org/",
+      "docs": [
+        "RePEc archive registration (ReDIF files)"
+      ],
+      "criteria": [
+        {
+          "id": "has_articles",
+          "label": "Economics content is published",
+          "fact": "published_count",
+          "op": "gte",
+          "value": 1
+        },
+        {
+          "id": "repec_archive",
+          "label": "A RePEc archive has been set up and accepted",
+          "fact": "repec_archive",
+          "op": "true",
+          "manual": true
+        }
+      ]
+    },
+    {
       "id": "doaj",
       "name": "DOAJ",
       "stage": "Eligibility monitoring",
@@ -852,6 +1016,79 @@
           "label": "Content is supplied regularly and on time",
           "fact": "regularity_ok",
           "op": "true"
+        }
+      ]
+    },
+    {
+      "id": "ebsco",
+      "name": "EBSCO",
+      "stage": "Application after a publishing record exists",
+      "url": "https://www.ebsco.com/",
+      "docs": [
+        "EBSCO indexing request (publisher application)"
+      ],
+      "criteria": [
+        {
+          "id": "issn_online",
+          "label": "An ISSN is registered",
+          "fact": "issn_online",
+          "op": "true"
+        },
+        {
+          "id": "history",
+          "label": "An established publishing record (project benchmark: twelve months)",
+          "fact": "history_months",
+          "op": "gte",
+          "value": 12,
+          "benchmark": true
+        },
+        {
+          "id": "meta_complete",
+          "label": "Article metadata is complete",
+          "fact": "metadata_complete_share",
+          "op": "gte",
+          "value": 0.95,
+          "benchmark": true
+        },
+        {
+          "id": "peer_review_public",
+          "label": "Peer review is described publicly",
+          "fact": "peer_review_public",
+          "op": "true",
+          "manual": true
+        }
+      ]
+    },
+    {
+      "id": "proquest",
+      "name": "ProQuest",
+      "stage": "Application after a publishing record exists",
+      "url": "https://www.proquest.com/",
+      "docs": [
+        "Content selection and delivery agreement"
+      ],
+      "criteria": [
+        {
+          "id": "issn_online",
+          "label": "An ISSN is registered",
+          "fact": "issn_online",
+          "op": "true"
+        },
+        {
+          "id": "history",
+          "label": "An established publishing record (project benchmark: twelve months)",
+          "fact": "history_months",
+          "op": "gte",
+          "value": 12,
+          "benchmark": true
+        },
+        {
+          "id": "meta_complete",
+          "label": "Article metadata is complete",
+          "fact": "metadata_complete_share",
+          "op": "gte",
+          "value": 0.95,
+          "benchmark": true
         }
       ]
     },
@@ -1000,5 +1237,14 @@
       ]
     }
   ],
+  "indexing_status": {
+    "not_configured": "Not configured",
+    "configured": "Configured",
+    "awaiting_eligibility": "Awaiting eligibility",
+    "application_submitted": "Application submitted",
+    "under_review": "Under review",
+    "confirmed": "Confirmed coverage",
+    "action_required": "Action required"
+  },
   "tracking_number_format": "{journal}-{YYYY}-{seq:05d}"
 }

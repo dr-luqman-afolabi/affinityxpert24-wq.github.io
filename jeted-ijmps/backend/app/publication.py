@@ -108,7 +108,11 @@ def to_article(row: Any, settings: Settings) -> Article:
         subject=md.get("subject"),
         funding=md.get("funding"),
         retracted=row.retracted_at is not None,
-        extra={"received_at": md.get("received_at"), "accepted_at": md.get("accepted_at")},
+        extra={
+            "received_at": md.get("received_at"),
+            "revised_at": md.get("revised_at"),
+            "accepted_at": md.get("accepted_at"),
+        },
     )
 
 
@@ -191,7 +195,8 @@ def snapshot(conn: Connection, ms_id: uuid.UUID) -> dict[str, Any]:
     m = conn.execute(
         text(
             "SELECT title, abstract, keywords, subject, jel, funding, received_at, "
-            "(SELECT max(decided_at) FROM editorial_decisions WHERE manuscript_id = m.id AND type = 'accept') AS accepted_at "
+            "(SELECT max(decided_at) FROM editorial_decisions WHERE manuscript_id = m.id AND type = 'accept') AS accepted_at, "
+            "(SELECT max(at) FROM timeline_events WHERE manuscript_id = m.id AND to_state = 'REVISION_SUBMITTED') AS revised_at "
             "FROM manuscripts m WHERE id = :m"
         ),
         {"m": ms_id},
@@ -210,6 +215,7 @@ def snapshot(conn: Connection, ms_id: uuid.UUID) -> dict[str, Any]:
         "jel": list(m.jel),
         "funding": m.funding,
         "received_at": m.received_at.isoformat() if m.received_at else None,
+        "revised_at": m.revised_at.isoformat() if m.revised_at else None,
         "accepted_at": m.accepted_at.isoformat() if m.accepted_at else None,
         "authors": [
             {

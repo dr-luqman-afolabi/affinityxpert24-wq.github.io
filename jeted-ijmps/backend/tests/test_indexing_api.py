@@ -10,7 +10,24 @@ from tests.prodhelpers import GOOD_PUB, new_issue, published_article, reset_publ
 from tests.reviewhelpers import app, author, eic, scanner, storage  # noqa: F401
 from tests.subhelpers import Actor
 
-INDEXES = ["issn", "crossref", "scholar", "openalex", "doaj", "ajol", "scopus", "wos"]
+INDEXES = [
+    "issn",
+    "crossref",
+    "scholar",
+    "openalex",
+    "base",
+    "core",
+    "semanticscholar",
+    "dimensions",
+    "road",
+    "repec",
+    "doaj",
+    "ajol",
+    "ebsco",
+    "proquest",
+    "scopus",
+    "wos",
+]
 MEASURES = ["regularity", "doi", "metadata", "board", "intl", "review", "citations", "ethics", "links"]
 
 
@@ -158,3 +175,56 @@ def test_a_broken_oai_feed_or_page_is_reported_not_hidden(app, admin, author, ei
     monkeypatch.undo()
     monkeypatch.setattr(ix.landing, "scholar_tags", lambda a: [("citation_title", "x")])
     assert eic.get("/admin/indexing").json()["facts"]["landing_ok_share"] == 0.0
+
+
+def test_each_service_has_a_status_an_action_and_an_owner_that_a_person_sets(app, admin, eic) -> None:
+    rep = eic.get("/admin/indexing").json()
+    assert all(i["status"] == "not_configured" and i["action"] == "" and i["owner"] == "" for i in rep["indexes"])
+    r = eic.put(
+        "/admin/indexing",
+        json={
+            "tracker": {
+                "doaj": {
+                    "status": "awaiting_eligibility",
+                    "action": "  Reach ten research articles ",
+                    "owner": "Managing Editor",
+                }
+            }
+        },
+    )
+    assert r.status_code == 200, r.text
+    d = next(i for i in r.json()["indexes"] if i["id"] == "doaj")
+    assert (d["status"], d["action"], d["owner"]) == (
+        "awaiting_eligibility",
+        "Reach ten research articles",
+        "Managing Editor",
+    )
+    # a later change to one field leaves the others alone; an empty action clears it
+    r = eic.put("/admin/indexing", json={"tracker": {"doaj": {"action": ""}}})
+    d = next(i for i in r.json()["indexes"] if i["id"] == "doaj")
+    assert (d["status"], d["action"], d["owner"]) == ("awaiting_eligibility", "", "Managing Editor")
+    for bad in ({"status": "accepted"}, {"status": "eligible"}, {"action": "x" * 301}, {"owner": "x" * 101}):
+        assert eic.put("/admin/indexing", json={"tracker": {"doaj": bad}}).status_code == 422, bad
+    assert eic.put("/admin/indexing", json={"tracker": {"nowhere": {"status": "confirmed"}}}).status_code == 422
+
+
+def test_the_status_words_come_from_the_policy_so_they_match_the_prototype(app) -> None:
+    from app.policy import get_policy
+
+    assert list(get_policy().raw["indexing_status"]) == [  # type: ignore[call-overload]
+        "not_configured",
+        "configured",
+        "awaiting_eligibility",
+        "application_submitted",
+        "under_review",
+        "confirmed",
+        "action_required",
+    ]
+
+
+def test_services_that_need_a_person_to_confirm_stay_unknown_until_they_do(app, admin, eic) -> None:
+    rep = eic.get("/admin/indexing").json()
+    assert crit(rep, "repec", "repec_archive")["status"] == "unknown"
+    eic.put("/admin/indexing", json={"facts": {"repec_archive": True}})
+    assert crit(eic.get("/admin/indexing").json(), "repec", "repec_archive")["status"] == "met"
+    assert crit(rep, "ebsco", "history")["status"] == "unknown"  # no articles: cannot say

@@ -34,6 +34,9 @@ class BoardMember(BaseModel):
 class TrackerIn(BaseModel):
     model_config = ConfigDict(extra="forbid")
     deadline: date | None = None
+    status: str | None = None
+    action: str | None = Field(None, max_length=300)
+    owner: str | None = Field(None, max_length=100)
     docs: dict[str, bool] = Field(default_factory=dict, max_length=20)
 
 
@@ -93,6 +96,13 @@ def put_details(
             if bad := [d for d in t.docs if not (d.isdigit() and int(d) < ids[k])]:
                 raise Problem(422, "unknown_document", f"{k} has no document number {', '.join(bad)}.")
             old = dict(tr.get(k) or {})
+            if t.status is not None:
+                if t.status not in policy.raw["indexing_status"]:  # type: ignore[operator]
+                    raise Problem(422, "unknown_status", f"'{t.status}' is not a status the dashboard uses.")
+                old["status"] = t.status
+            for field in ("action", "owner"):
+                if field in t.model_fields_set:
+                    old[field] = (getattr(t, field) or "").strip()
             old["docs"] = {**(old.get("docs") or {}), **t.docs}
             if "deadline" in t.model_fields_set:
                 old["deadline"] = t.deadline.isoformat() if t.deadline else ""

@@ -38,6 +38,7 @@ const out = {
   limits: { reviewer_active_cap: J.config.limits.reviewerCap, max_file_mb: J.config.limits.maxFileMB, allowed_ext: J.config.limits.allowedExt },
   // Per-index readiness checklists (summarised from public guidance; see J.INDEXES). The backend evaluates the same data.
   indexing: J.INDEXES,
+  indexing_status: J.INDEX_STATUS,
   tracking_number_format: '{journal}-{YYYY}-{seq:05d}'
 };
 const file = path.join(__dirname, '..', 'policy.json'), text = JSON.stringify(out, null, 2) + '\n';

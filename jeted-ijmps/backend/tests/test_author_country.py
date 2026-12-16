@@ -241,3 +241,30 @@ def test_articles_with_no_recorded_country_read_as_unknown_not_as_domestic(
     rep = eic.get("/admin/indexing").json()
     row = next(m for m in rep["monitor"] if m["key"] == "intl")
     assert row["status"] == "unknown" and rep["facts"]["intl_author_share"] is None
+
+
+# ------------------------------------------------------------------ the dates on the article (from the same frozen record)
+def test_the_article_shows_when_it_was_received_accepted_and_published(app, admin, published: dict[str, str]) -> None:
+    card = anon(app).get(f"/api/v1/public/articles/{published['art']}").json()
+    assert card["received_at"] and card["accepted_at"] and card["revised_at"] is None  # no revision round in this paper
+    assert card["received_at"] <= card["accepted_at"] <= card["published_at"]
+    page = anon(app).get(f"/api/v1/public/articles/{published['art']}/html").text
+    for label in ("Received", "Accepted", "Published"):
+        assert f"<dt>{label}</dt>" in page
+    assert "<dt>Revised</dt>" not in page
+    assert page.index("<dt>Received</dt>") < page.index("<dt>Accepted</dt>") < page.index("<dt>Published</dt>")
+
+
+def test_a_paper_that_went_through_revision_shows_the_revised_date(app, admin, author, eic) -> None:
+    reset_publication(admin, publication=GOOD_PUB)
+    new_issue(eic, 6, 1, 2027)
+    ms, editor = to_production(app, admin, author, eic)
+    admin.execute(
+        "INSERT INTO timeline_events (manuscript_id, at, to_state, actor_role) VALUES (%s, now(), 'REVISION_SUBMITTED', 'author')",
+        (ms,),
+    )
+    approve(author, ms, send_proofs(editor, ms))
+    art = str(admin.execute("SELECT id FROM articles WHERE manuscript_id = %s", (ms,)).fetchone()[0])
+    card = anon(app).get(f"/api/v1/public/articles/{art}").json()
+    assert card["revised_at"] and card["received_at"] <= card["revised_at"] <= card["published_at"]
+    assert "<dt>Revised</dt>" in anon(app).get(f"/api/v1/public/articles/{art}/html").text

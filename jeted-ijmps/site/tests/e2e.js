@@ -176,6 +176,20 @@ const ok = (c, m) => { if (c) { passes++; console.log('  ✓', m); } else { fail
   const pubA = await pg.evaluate(() => { const j = JETED; const ms = { id: 'qq', title: 'T', abstract: 'x'.repeat(60), keywords: ['a', 'b', 'c'], subject: 's', authors: [{ name: 'N', affiliation: 'A', orcid: '', country: 'KE', ror: 'https://ror.org/03vek6s52' }], state: 'SCHEDULED', stateAt: 0, timeline: [], milestones: {}, tracking: 'JETED-Q', decisions: [], reviews: [] };
     try { j.state.manuscripts.push(ms); const art = j.publish(ms, j.state.issues[0].id); return art.authors[0]; } catch (e) { return { error: e.message }; } });
   ok(pubA.country === 'KE' && pubA.ror === '03vek6s52', 'the published record keeps each author\'s country and normalised ROR id' + (pubA.error ? ' (' + pubA.error + ')' : ''));
+  console.log('Concept note alignment');
+  await as('eic'); await go('#/indexing');
+  const ixt = await text();
+  ok(['BASE', 'CORE', 'Semantic Scholar', 'Dimensions', 'ROAD', 'RePEc', 'EBSCO', 'ProQuest'].every(n => ixt.includes(n)) && (await pg.$$('select[data-set$=".status"]')).length === 16, 'the dashboard covers all sixteen services, each with its own progress status');
+  await pg.selectOption('select[data-set="indexing.tracker.doaj.status"]', 'under_review'); await pg.waitForTimeout(150);
+  await go('#/about'); ok(/None confirmed yet/.test(await text()) && !(await text()).includes('Confirmed by the service itself'), 'a service under review is not shown to the public as indexing the journal');
+  await J(() => { JETED.state.settings.indexing.tracker.doaj.status = 'confirmed'; JETED.save(); }); await pg.reload(); await pg.waitForSelector('#main h1');
+  ok((await text()).includes('Confirmed by the service itself: DOAJ'), 'only a service marked as confirmed coverage is named publicly');
+  await J(() => { JETED.state.settings.indexing.tracker.doaj.status = 'not_configured'; JETED.save(); });
+  await go('#/authors'); { const t = await text(); ok(['Empirical policy paper', 'Data paper', 'Book review', 'Editorial'].every(n => t.includes(n)) && (t.match(/not research/g) || []).length === 5, 'author guidelines list the concept note article categories and mark the non-research ones'); }
+  await go('#/policies'); { const t = await text(); ok(['Ownership and editorial independence', 'Who decides what', 'Authorship, conflicts of interest and funding', 'Special issues, advertising and sponsorship'].every(n => t.includes(n)), 'policies cover governance, who decides what, authorship and conflicts, and special issues'); }
+  await go('#/about'); { const t = await text(); ok(t.includes('What technology means here') && t.includes('Pure software development') && t.includes('quarterly issues planned'), 'the About page says what technology means for this journal and when it will publish'); }
+  const art = await pg.evaluate(() => { const j = JETED, a = j.state.articles[0]; return { r: a.receivedAt, ac: a.acceptedAt, id: a.id }; });
+  await go('#/article/' + art.id); { const t = await text(); ok(art.r && art.ac && /Received[\s\S]*Accepted[\s\S]*Published/.test(t), 'article pages show when the paper was received, accepted and published'); }
   console.log('Automatic decisions');
   const dec = await pg.evaluate(() => {
     const j = JETED, out = {}; j.state.settings.automation.autoDecide = true;
