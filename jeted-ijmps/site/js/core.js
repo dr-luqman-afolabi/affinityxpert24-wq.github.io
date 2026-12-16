@@ -676,5 +676,123 @@
     });
     return { facts, monitor: J.indexingMonitor(facts), indexes };
   };
+  /* ---------- quarterly report ----------
+     A report for the Editor-in-Chief each quarter (and, in its "management" form, for University management). It uses only what the
+     system records, shows an honest "no data" where a figure cannot be worked out, and lists what it does not measure at all.
+     The management form follows the public-statistics rule: no count below 5 (including 0), no rate or median built on one.
+     The measure names and definitions are exported to backend/policy.json so the live report uses the same words. */
+  const Q = (key, label, unit, def) => ({ key, label, unit, def });
+  J.QUARTERLY = {
+    sections: [
+      { id: 'submissions', title: 'Submissions and decisions', kpis: [
+        Q('submissions_received', 'Submissions received', 'count', 'Manuscripts submitted in the quarter (drafts are not counted).'),
+        Q('submissions_change', 'Change from the previous quarter', 'percent_change', 'Submissions received, compared with the quarter before.'),
+        Q('outside_institution_share', 'Submissions with no author from the publishing institution', 'percent', 'Share of submissions received in which no author names the publishing institution (the University of Kigali) in their affiliation. A matching name is a text match, not a verified link.'),
+        Q('decisions_made', 'Decisions issued', 'count', 'Editorial decisions issued in the quarter, including desk rejections and automatic decisions.'),
+        Q('automatic_decision_share', 'Decisions issued automatically', 'percent', 'Share of the decisions above that the decision rule issued when the reviewers agreed.'),
+        Q('acceptance_rate', 'Acceptance rate', 'percent', 'Acceptances as a share of acceptances plus rejections (desk rejections included) decided in the quarter. Revision requests are not counted either way.')
+      ] },
+      { id: 'speed', title: 'Speed', kpis: [
+        Q('days_to_screening', 'Median days from submission to first editorial screening outcome', 'days', 'For manuscripts whose editor was assigned or which were desk-rejected in the quarter: days from submission to that first outcome.'),
+        Q('days_to_first_decision', 'Median days from submission to first decision', 'days', 'For manuscripts first decided in the quarter: days from submission to the first decision (any type).'),
+        Q('days_acceptance_to_publication', 'Median days from acceptance to publication', 'days', 'For articles published in the quarter: days from the accepting decision to publication.')
+      ] },
+      { id: 'review', title: 'Peer review', kpis: [
+        Q('reviewer_acceptance_rate', 'Reviewer acceptance rate', 'percent', 'Of invitations answered in the quarter, the share that were accepted. Invitations that expired unanswered are not counted.'),
+        Q('reviews_submitted', 'Review reports received', 'count', 'Review reports submitted in the quarter.'),
+        Q('reviews_on_time_share', 'Reports delivered on time', 'percent', 'Of reports submitted in the quarter, the share handed in by the due date (the review deadline counted from the day the reviewer accepted, plus any extension).')
+      ] },
+      { id: 'publication', title: 'Publication', kpis: [
+        Q('articles_published', 'Articles published', 'count', 'Articles published in the quarter.'),
+        Q('research_articles_published', 'Research articles published', 'count', 'Of those, articles whose type is research content (not book reviews, editorials, policy briefs or invited perspectives).'),
+        Q('research_articles_year_to_date', 'Research articles published this year', 'count', 'Research articles published from 1 January to the end of the quarter.'),
+        Q('issues_published', 'Issues published', 'count', 'Issues whose publication date falls in the quarter.')
+      ] },
+      { id: 'reach', title: 'Reach and diversity', kpis: [
+        Q('author_countries', 'Countries of the authors published', 'count', 'Different countries among the authors of articles published in the quarter (authors with no country recorded are not counted).'),
+        Q('international_author_share', 'Authors from outside the home country', 'percent', 'Share of the published authors with a recorded country whose country is not Rwanda.'),
+        Q('orcid_share', 'Published authors with an ORCID iD', 'percent', 'Share of the authors of articles published in the quarter who gave an ORCID iD. The iD is checked for format only.'),
+        Q('ror_share', 'Published authors with a ROR id', 'percent', 'Share of the authors of articles published in the quarter who gave a ROR id. The id is checked for format only.'),
+        Q('board_countries', 'Countries on the editorial board', 'count', 'Different countries recorded for the editorial board on the Indexing page (members with no country are not counted).')
+      ] },
+      { id: 'integrity', title: 'Integrity and infrastructure', kpis: [
+        Q('doi_deposit_success_share', 'Articles whose DOI deposit Crossref accepted', 'percent', 'Of articles published in the quarter, the share whose Crossref deposit is recorded as accepted. Crossref is not contacted from here.'),
+        Q('metadata_complete_share', 'Articles with complete metadata', 'percent', 'Of articles published in the quarter, the share with an abstract, three keywords and an affiliation for every author.'),
+        Q('retractions', 'Articles retracted', 'count', 'Articles marked as retracted in the quarter.')
+      ] }
+    ],
+    notMeasured: [
+      { label: 'Website uptime and security incidents', why: 'Measured by the hosting service and the University IT team, not by this system.' },
+      { label: 'Downloads and readership', why: 'The system does not count downloads or readers by country yet.' },
+      { label: 'External citations', why: 'Needs a feed from OpenAlex or Crossref. Any figure must name its source and date.' },
+      { label: 'Policy engagement and partnerships', why: 'Recorded by the editorial office, not by the system.' },
+      { label: 'Author and reviewer satisfaction', why: 'There is no survey tool in the system.' },
+      { label: 'Preservation status', why: 'Depends on the preservation arrangement the University chooses.' },
+      { label: 'Corrections and retractions handled within policy', why: 'The policy sets no time limit yet, so there is nothing to measure against.' }
+    ]
+  };
+  J.quarterOf = t => { const d = new Date(t); return { year: d.getUTCFullYear(), quarter: Math.floor(d.getUTCMonth() / 3) + 1 }; };
+  J.quarterlyReport = function (year, quarter, audience) {
+    const mgmt = audience === 'management', K = 5, DAY_ = 86400000;
+    const bounds = (y, q) => [Date.UTC(y, (q - 1) * 3, 1), Date.UTC(y, q * 3, 1)];
+    const [from, to] = bounds(year, quarter), py = quarter === 1 ? year - 1 : year, pq = quarter === 1 ? 4 : quarter - 1, [pfrom, pto] = bounds(py, pq);
+    const inQ = (t, a, b) => t != null && t >= (a == null ? from : a) && t < (b == null ? to : b);
+    const publisher = J.config.platform.institution.toLowerCase(), ms = J.state.manuscripts.filter(m => m.state !== 'DRAFT'), I = J.state.settings.indexing || {};
+    const received = (a, b) => ms.filter(m => inQ((m.milestones || {}).received, a, b));
+    const rec = received(), prev = received(pfrom, pto);
+    const outside = rec.filter(m => !m.authors.some(a => (a.affiliation || '').toLowerCase().includes(publisher)));
+    const decisions = ms.flatMap(m => m.decisions.filter(d => inQ(d.at)).map(d => Object.assign({ ms: m }, d)));
+    const finals = decisions.filter(d => ['accept', 'reject', 'DESK_REJECT'].includes(d.type)), accepts = finals.filter(d => d.type === 'accept');
+    const screenAt = m => { const e = (m.timeline || []).find(x => x.to === 'EDITOR_ASSIGNED'), d = m.decisions.find(x => x.type === 'DESK_REJECT'); return Math.min(e ? e.at : Infinity, d ? d.at : Infinity); };
+    const screened = ms.filter(m => (m.milestones || {}).received && isFinite(screenAt(m)) && inQ(screenAt(m))).map(m => (screenAt(m) - m.milestones.received) / DAY_);
+    const firstDec = ms.filter(m => (m.milestones || {}).received && m.decisions.length && inQ(Math.min.apply(null, m.decisions.map(d => d.at)))).map(m => (Math.min.apply(null, m.decisions.map(d => d.at)) - m.milestones.received) / DAY_);
+    const arts = J.state.articles.filter(a => inQ(a.publishedAt)), ytd = J.state.articles.filter(a => inQ(a.publishedAt, Date.UTC(year, 0, 1), to));
+    const a2p = arts.filter(a => a.acceptedAt).map(a => (a.publishedAt - a.acceptedAt) / DAY_);
+    const reviews = ms.flatMap(m => m.reviews.map(r => Object.assign({ ms: m }, r)));
+    const answered = reviews.filter(r => inQ(r.respondedAt) && (r.status === 'accepted' || r.status === 'submitted' || r.status === 'declined'));
+    const submitted = reviews.filter(r => inQ(r.submittedAt));
+    const onTime = submitted.filter(r => r.submittedAt <= (r.acceptedAt || r.respondedAt || r.invitedAt) + (J.state.settings.deadlines.review + (((r.ms.extensions || {}).review || {}).days || 0)) * DAY_);
+    const au = arts.flatMap(a => a.authors), withC = au.filter(x => x.country), board = J.config.journal.board || [];
+    const complete = arts.filter(a => (a.abstract || '').length >= 50 && (a.keywords || []).length >= 3 && a.authors.every(x => x.affiliation));
+    const med = a => { if (!a.length) return null; const s = a.slice().sort((x, y) => x - y), h = s.length >> 1; return s.length % 2 ? s[h] : (s[h - 1] + s[h]) / 2; };
+    const share = (num, den) => (den ? num / den : null);
+    const vals = {
+      submissions_received: [rec.length, [rec.length]],
+      submissions_change: [prev.length ? (rec.length - prev.length) / prev.length : null, [rec.length, prev.length]],
+      outside_institution_share: [share(outside.length, rec.length), [outside.length, rec.length - outside.length]],
+      decisions_made: [decisions.length, [decisions.length]],
+      automatic_decision_share: [share(decisions.filter(d => d.auto).length, decisions.length), [decisions.filter(d => d.auto).length, decisions.filter(d => !d.auto).length]],
+      acceptance_rate: [share(accepts.length, finals.length), [accepts.length, finals.length - accepts.length]],
+      days_to_screening: [med(screened), [screened.length]],
+      days_to_first_decision: [med(firstDec), [firstDec.length]],
+      days_acceptance_to_publication: [med(a2p), [a2p.length]],
+      reviewer_acceptance_rate: [share(answered.filter(r => r.status !== 'declined').length, answered.length), [answered.filter(r => r.status !== 'declined').length, answered.filter(r => r.status === 'declined').length]],
+      reviews_submitted: [submitted.length, [submitted.length]],
+      reviews_on_time_share: [share(onTime.length, submitted.length), [onTime.length, submitted.length - onTime.length]],
+      articles_published: [arts.length, [arts.length]],
+      research_articles_published: [arts.filter(a => J.articleTypeIsResearch(a.articleType)).length, [arts.filter(a => J.articleTypeIsResearch(a.articleType)).length]],
+      research_articles_year_to_date: [ytd.filter(a => J.articleTypeIsResearch(a.articleType)).length, [ytd.filter(a => J.articleTypeIsResearch(a.articleType)).length]],
+      issues_published: [J.state.issues.filter(i => i.status === 'published' && inQ(i.publishedAt)).length, null],
+      author_countries: [withC.length ? new Set(withC.map(x => x.country)).size : null, [withC.length]],
+      international_author_share: [share(withC.filter(x => x.country !== J.config.journal.homeCountry).length, withC.length), [withC.filter(x => x.country !== J.config.journal.homeCountry).length, withC.filter(x => x.country === J.config.journal.homeCountry).length]],
+      orcid_share: [share(au.filter(x => x.orcid).length, au.length), [au.filter(x => x.orcid).length, au.filter(x => !x.orcid).length]],
+      ror_share: [share(au.filter(x => x.ror).length, au.length), [au.filter(x => x.ror).length, au.filter(x => !x.ror).length]],
+      board_countries: [new Set(board.map(b => (b.country || '').trim().toLowerCase()).filter(Boolean)).size || null, null],
+      metadata_complete_share: [share(complete.length, arts.length), [complete.length, arts.length - complete.length]]
+    };
+    const notConnected = { doi_deposit_success_share: 'Crossref is not connected in the prototype.', retractions: 'The prototype does not record retractions.' };
+    const fmt = (unit, v) => v == null ? '' : unit === 'count' ? String(v) : unit === 'percent' ? Math.round(v * 100) + '%' : unit === 'percent_change' ? (v > 0 ? '+' : '') + Math.round(v * 100) + '%' : v.toFixed(1) + ' days';
+    const sections = J.QUARTERLY.sections.map(s => ({ id: s.id, title: s.title, kpis: s.kpis.map(k => {
+      const base = { key: k.key, label: k.label, unit: k.unit, def: k.def };
+      if (notConnected[k.key]) return Object.assign(base, { status: 'not_connected', value: null, display: 'not connected', note: notConnected[k.key] });
+      const [value, counts] = vals[k.key];
+      if (mgmt && counts && counts.some(c => c < K)) return Object.assign(base, { status: 'withheld', value: null, display: 'withheld (fewer than 5 behind it)', note: '' });
+      if (value == null) return Object.assign(base, { status: 'no_data', value: null, display: 'no data this quarter', note: '' });
+      return Object.assign(base, { status: 'measured', value, display: fmt(k.unit, value), note: '' });
+    }) }));
+    const idx = J.indexingReport().indexes.map(x => ({ id: x.id, name: x.name, status: x.status, verdict: x.verdict, deadline: x.deadline, overdue: x.overdue, action: mgmt ? null : x.action, owner: mgmt ? null : x.owner }));
+    return { period: { year, quarter, label: year + ' Q' + quarter, from, to }, audience: mgmt ? 'management' : 'editor', generatedAt: J.now(), sections, indexing: idx, notMeasured: J.QUARTERLY.notMeasured,
+      note: mgmt ? 'This copy is for University management. It holds counts and rates only: nothing about a manuscript, an author or a reviewer, and no figure resting on fewer than 5 cases.' : 'This copy is for the Editor-in-Chief. It holds counts and rates only, no titles, author names or reviewer names, but small figures are shown exactly.' };
+  };
   J.suppress = (n, min) => (n == null ? null : n < (min || 5) ? 'suppressed (n<5)' : n);
 })();

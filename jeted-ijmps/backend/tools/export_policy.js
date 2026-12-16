@@ -40,6 +40,7 @@ const out = {
   // Per-index readiness checklists (summarised from public guidance; see J.INDEXES). The backend evaluates the same data.
   indexing: J.INDEXES,
   indexing_status: J.INDEX_STATUS,
+  quarterly: J.QUARTERLY,
   tracking_number_format: '{journal}-{YYYY}-{seq:05d}'
 };
 const file = path.join(__dirname, '..', 'policy.json'), text = JSON.stringify(out, null, 2) + '\n';

@@ -227,6 +227,55 @@ const ok = (c, m) => { if (c) { passes++; console.log('  ✓', m); } else { fail
   ok(live.s === 'DECISION_PENDING', 'a split between accept and reject is left for a human editor');
   ok(live.off === 'DECISION_PENDING', 'with the automatic-decision switch off, nothing is decided without an editor');
   ok(live.logged >= 3 && /Reviewer 1/.test(live.letter) && /editorial office/.test(live.letter), 'automatic decisions are audited and the letter quotes the reviewers and names the editorial office');
+  console.log('Quarterly report');
+  await as('eic'); await go('#/report');
+  { const t = await text();
+    ok(/Quarterly report/.test(t) && /Submissions and decisions/.test(t) && /Peer review/.test(t) && /Integrity and infrastructure/.test(t), 'the Editor-in-Chief opens the quarterly report with its six sections');
+    ok(/Acceptances as a share of acceptances plus rejections/.test(t) && /Median days from submission to first decision/.test(t), 'every measure shows its definition');
+    ok(/What this report does not measure/.test(t) && /Downloads and readership/.test(t) && /Website uptime/.test(t), 'the report lists what it does not measure');
+    ok(/Indexing status/.test(t) && /Web of Science/.test(t), 'the report carries the indexing status table'); }
+  await as('a1'); ok(await pg.evaluate(() => { const h = JETED.ui.routes.report(); return h.includes('cannot open') && !h.includes('Submissions received'); }), 'an author cannot open the quarterly report');
+  await as('e1'); ok(await pg.evaluate(() => { const h = JETED.ui.routes.report(); return h.includes('cannot open') && !h.includes('Submissions received'); }), 'an editor cannot open the quarterly report (Editor-in-Chief and admin only)');
+  await as('adm'); await go('#/report'); ok(/Quarterly report/.test(await text()), 'the administrator can open the quarterly report');
+  { const q = await J(() => {
+    const j = JETED, S = j.state, keep = { m: S.manuscripts, a: S.articles, i: S.issues }, D = 86400000, d = (y, m, dd) => Date.UTC(y, m, dd), out = {};
+    const base = d(2026, 3, 2), mk = (i, aff, extra) => Object.assign({ id: 'q' + i, state: 'PUBLISHED', title: 'SECRET-TITLE-' + i, authors: [{ name: 'Secret Author ' + i, affiliation: aff, country: 'RW' }], milestones: { received: base }, decisions: [], reviews: [], timeline: [], extensions: {} }, extra || {});
+    const ms = [];
+    for (let i = 1; i <= 6; i++) ms.push(mk(i, i === 1 ? 'University of Kigali' : 'Other University ' + i, { timeline: [{ to: 'EDITOR_ASSIGNED', at: base + 3 * D }], decisions: [{ round: 1, type: i <= 3 ? 'accept' : i <= 5 ? 'reject' : 'DESK_REJECT', at: base + 10 * i * D, auto: i <= 2 }] }));
+    for (let i = 7; i <= 10; i++) ms.push(mk(i, 'Other University', { milestones: { received: d(2026, 1, 1) } }));
+    const rv = (st, resp, sub) => ({ status: st, invitedAt: base, respondedAt: resp, acceptedAt: st === 'declined' ? undefined : resp, submittedAt: sub });
+    ms[0].reviews = [rv('submitted', d(2026, 3, 10), d(2026, 3, 20)), rv('submitted', d(2026, 3, 10), d(2026, 4, 20)), rv('accepted', d(2026, 3, 12)), rv('declined', d(2026, 3, 12))];
+    const au = (c, orcid, ror, aff) => ({ name: 'Secret Author', affiliation: aff === undefined ? 'Somewhere' : aff, country: c, orcid, ror });
+    const art = (i, type, c, orcid, ror, aff, at) => ({ id: 'qa' + i, title: 'SECRET-TITLE-A' + i, articleType: type, abstract: 'x'.repeat(60), keywords: ['a', 'b', 'c'], authors: [au(c, orcid, ror, aff)], publishedAt: at, acceptedAt: at - 20 * D });
+    S.articles = [art(1, 'research-article', 'RW', '0000-0002-1825-0097', 'https://ror.org/03vek6s52', 'Somewhere', d(2026, 4, 10)), art(2, 'research-article', 'KE', '0000-0002-1825-0097', '', 'Somewhere', d(2026, 4, 11)), art(3, 'research-article', 'NG', '', '', 'Somewhere', d(2026, 4, 12)),
+      art(4, 'book-review', 'GH', '0000-0002-1825-0097', '', '', d(2026, 5, 1)), art(5, 'book-review', 'RW', '', '', 'Somewhere', d(2026, 5, 2)), art(6, 'research-article', 'RW', '', '', 'Somewhere', d(2026, 1, 15))];
+    S.issues = []; S.manuscripts = ms;
+    try {
+      const E = j.quarterlyReport(2026, 2, 'editor'), M = j.quarterlyReport(2026, 2, 'management'), Z = j.quarterlyReport(2025, 1, 'editor'), ZM = j.quarterlyReport(2025, 1, 'management');
+      const k = (r, key) => r.sections.flatMap(s => s.kpis).find(x => x.key === key);
+      out.e = {}; out.m = {}; out.z = {}; out.zm = {};
+      ['submissions_received', 'submissions_change', 'outside_institution_share', 'decisions_made', 'automatic_decision_share', 'acceptance_rate', 'days_to_screening', 'days_to_first_decision', 'days_acceptance_to_publication', 'reviewer_acceptance_rate', 'reviews_submitted', 'reviews_on_time_share', 'articles_published', 'research_articles_published', 'research_articles_year_to_date', 'author_countries', 'international_author_share', 'orcid_share', 'ror_share', 'metadata_complete_share', 'doi_deposit_success_share', 'retractions'].forEach(x => { out.e[x] = [k(E, x).status, k(E, x).display]; out.m[x] = [k(M, x).status, k(M, x).display]; out.z[x] = [k(Z, x).status, k(Z, x).display]; out.zm[x] = [k(ZM, x).status, k(ZM, x).display]; });
+      out.leak = JSON.stringify([E, M]).match(/SECRET|Secret Author/g);
+      out.period = E.period.label + '|' + E.period.from + '|' + E.period.to; out.q4 = j.quarterOf(d(2026, 11, 31)).quarter + '' + j.quarterOf(d(2026, 0, 1)).quarter + j.quarterOf(d(2026, 3, 1)).quarter;
+    } finally { S.manuscripts = keep.m; S.articles = keep.a; S.issues = keep.i; }
+    return out; });
+    ok(q.e.submissions_received[1] === '6' && q.e.submissions_change[1] === '+50%', 'quarterly report: 6 submissions received against 4 the quarter before is +50% (' + q.e.submissions_received + ' / ' + q.e.submissions_change + ')');
+    ok(q.e.outside_institution_share[1] === '83%', 'quarterly report: 5 of 6 submissions have no author from the publishing institution (' + q.e.outside_institution_share + ')');
+    ok(q.e.decisions_made[1] === '6' && q.e.automatic_decision_share[1] === '33%' && q.e.acceptance_rate[1] === '50%', 'quarterly report: decisions, automatic share and acceptance rate (revisions not counted) are right (' + [q.e.decisions_made[1], q.e.automatic_decision_share[1], q.e.acceptance_rate[1]] + ')');
+    ok(q.e.days_to_screening[1] === '3.0 days' && q.e.days_to_first_decision[1] === '35.0 days' && q.e.days_acceptance_to_publication[1] === '20.0 days', 'quarterly report: median days to screening, first decision and publication (' + [q.e.days_to_screening[1], q.e.days_to_first_decision[1], q.e.days_acceptance_to_publication[1]] + ')');
+    ok(q.e.reviewer_acceptance_rate[1] === '75%' && q.e.reviews_submitted[1] === '2' && q.e.reviews_on_time_share[1] === '50%', 'quarterly report: reviewer acceptance and on-time delivery (' + [q.e.reviewer_acceptance_rate[1], q.e.reviews_submitted[1], q.e.reviews_on_time_share[1]] + ')');
+    ok(q.e.articles_published[1] === '5' && q.e.research_articles_published[1] === '3' && q.e.research_articles_year_to_date[1] === '4', 'quarterly report: articles, research articles in the quarter and year to date (' + [q.e.articles_published[1], q.e.research_articles_published[1], q.e.research_articles_year_to_date[1]] + ')');
+    ok(q.e.author_countries[1] === '4' && q.e.international_author_share[1] === '60%' && q.e.orcid_share[1] === '60%' && q.e.ror_share[1] === '20%' && q.e.metadata_complete_share[1] === '80%', 'quarterly report: author countries, international, ORCID, ROR and metadata shares (' + [q.e.author_countries[1], q.e.international_author_share[1], q.e.orcid_share[1], q.e.ror_share[1], q.e.metadata_complete_share[1]] + ')');
+    ok(q.e.doi_deposit_success_share[0] === 'not_connected' && q.e.retractions[0] === 'not_connected', 'quarterly report: DOI deposits and retractions are marked not connected, not shown as zero');
+    ok(q.m.submissions_received[1] === '6' && q.m.articles_published[1] === '5' && q.m.author_countries[1] === '4', 'management copy: figures resting on 5 or more cases are shown');
+    ok(['submissions_change', 'outside_institution_share', 'acceptance_rate', 'automatic_decision_share', 'reviewer_acceptance_rate', 'reviews_submitted', 'research_articles_published', 'orcid_share', 'ror_share', 'international_author_share', 'reviews_on_time_share'].every(x => q.m[x][0] === 'withheld' && !/\d/.test(q.m[x][1].replace('fewer than 5', ''))), 'management copy: any count or rate resting on fewer than 5 cases is withheld, with no digits shown');
+    ok(q.z.submissions_received[1] === '0' && q.z.acceptance_rate[0] === 'no_data' && q.z.days_to_first_decision[0] === 'no_data' && q.z.orcid_share[0] === 'no_data', 'an empty quarter shows 0 for counts and "no data" for rates and medians, never 0%');
+    ok(q.zm.submissions_received[0] === 'withheld', 'management copy: a count of 0 is withheld as well');
+    ok(q.leak === null, 'the report holds no manuscript title and no author name');
+    ok(q.period.startsWith('2026 Q2|') && q.period.endsWith('|' + Date.UTC(2026, 6, 1)) && q.q4 === '412', 'the quarter runs from the first day of its first month to the first day of the next (' + q.period + ' ' + q.q4 + ')'); }
+  await as('eic'); await go('#/report'); await pg.reload(); await pg.waitForSelector('#main h1');
+  await pg.selectOption('[data-filter="repA"]', 'management'); await pg.waitForSelector('#main h1');
+  { const t = await text(); ok(/University management/.test(t) && /withheld/.test(t) && /This copy is for University management/.test(t), 'the audience picker switches the page to the management copy'); }
   await pg.reload(); await pg.waitForSelector('#main h1');
   ok(errs.filter(e => !/favicon/.test(e)).length === 0, 'no console or page errors' + (errs.length ? ': ' + errs.slice(0, 3).join(' | ') : ''));
 

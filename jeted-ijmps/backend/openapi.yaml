@@ -567,6 +567,24 @@ paths:
       x-audit: settings.indexing
       requestBody: { required: true, content: { application/json: { schema: { type: object, additionalProperties: false, properties: { issues_per_year: { type: integer, minimum: 0, maximum: 12 }, facts: { type: object, additionalProperties: { type: boolean } }, board: { type: array, maxItems: 40, items: { type: object } }, tracker: { type: object } } } } } }
       responses: { '200': { description: 'The updated report' }, '422': { $ref: '#/components/responses/Problem' } }
+  /admin/reports/quarterly:
+    get:
+      summary: Quarterly report for the Editor-in-Chief (exact figures) or, with audience=management, for University management (counts and rates only; any figure resting on fewer than 5 cases is withheld). Omit year and quarter for the current quarter. Counts and rates only, no titles or names; nothing is sent to any outside service.
+      x-roles: [eic, admin]
+      parameters:
+        - { name: year, in: query, required: false, schema: { type: integer, minimum: 2000, maximum: 2200 } }
+        - { name: quarter, in: query, required: false, schema: { type: integer, minimum: 1, maximum: 4 } }
+        - { name: audience, in: query, required: false, schema: { type: string, enum: [editor, management], default: editor } }
+      responses: { '200': { description: 'Period, sections of measures with status (measured, no_data, withheld, not_connected), indexing status and what is not measured' }, '422': { $ref: '#/components/responses/Problem' } }
+  /admin/reports/quarterly/html:
+    get:
+      summary: The same report as a standalone printable HTML download (no script, no outside request)
+      x-roles: [eic, admin]
+      parameters:
+        - { name: year, in: query, required: false, schema: { type: integer, minimum: 2000, maximum: 2200 } }
+        - { name: quarter, in: query, required: false, schema: { type: integer, minimum: 1, maximum: 4 } }
+        - { name: audience, in: query, required: false, schema: { type: string, enum: [editor, management], default: editor } }
+      responses: { '200': { description: 'HTML document', content: { text/html: { schema: { type: string } } } }, '422': { $ref: '#/components/responses/Problem' } }
   /manuscripts/{id}/ai/scope-hint:
     parameters: [ { $ref: '#/components/parameters/Id' } ]
     post:

@@ -1309,5 +1309,219 @@
     "confirmed": "Confirmed coverage",
     "action_required": "Action required"
   },
+  "quarterly": {
+    "sections": [
+      {
+        "id": "submissions",
+        "title": "Submissions and decisions",
+        "kpis": [
+          {
+            "key": "submissions_received",
+            "label": "Submissions received",
+            "unit": "count",
+            "def": "Manuscripts submitted in the quarter (drafts are not counted)."
+          },
+          {
+            "key": "submissions_change",
+            "label": "Change from the previous quarter",
+            "unit": "percent_change",
+            "def": "Submissions received, compared with the quarter before."
+          },
+          {
+            "key": "outside_institution_share",
+            "label": "Submissions with no author from the publishing institution",
+            "unit": "percent",
+            "def": "Share of submissions received in which no author names the publishing institution (the University of Kigali) in their affiliation. A matching name is a text match, not a verified link."
+          },
+          {
+            "key": "decisions_made",
+            "label": "Decisions issued",
+            "unit": "count",
+            "def": "Editorial decisions issued in the quarter, including desk rejections and automatic decisions."
+          },
+          {
+            "key": "automatic_decision_share",
+            "label": "Decisions issued automatically",
+            "unit": "percent",
+            "def": "Share of the decisions above that the decision rule issued when the reviewers agreed."
+          },
+          {
+            "key": "acceptance_rate",
+            "label": "Acceptance rate",
+            "unit": "percent",
+            "def": "Acceptances as a share of acceptances plus rejections (desk rejections included) decided in the quarter. Revision requests are not counted either way."
+          }
+        ]
+      },
+      {
+        "id": "speed",
+        "title": "Speed",
+        "kpis": [
+          {
+            "key": "days_to_screening",
+            "label": "Median days from submission to first editorial screening outcome",
+            "unit": "days",
+            "def": "For manuscripts whose editor was assigned or which were desk-rejected in the quarter: days from submission to that first outcome."
+          },
+          {
+            "key": "days_to_first_decision",
+            "label": "Median days from submission to first decision",
+            "unit": "days",
+            "def": "For manuscripts first decided in the quarter: days from submission to the first decision (any type)."
+          },
+          {
+            "key": "days_acceptance_to_publication",
+            "label": "Median days from acceptance to publication",
+            "unit": "days",
+            "def": "For articles published in the quarter: days from the accepting decision to publication."
+          }
+        ]
+      },
+      {
+        "id": "review",
+        "title": "Peer review",
+        "kpis": [
+          {
+            "key": "reviewer_acceptance_rate",
+            "label": "Reviewer acceptance rate",
+            "unit": "percent",
+            "def": "Of invitations answered in the quarter, the share that were accepted. Invitations that expired unanswered are not counted."
+          },
+          {
+            "key": "reviews_submitted",
+            "label": "Review reports received",
+            "unit": "count",
+            "def": "Review reports submitted in the quarter."
+          },
+          {
+            "key": "reviews_on_time_share",
+            "label": "Reports delivered on time",
+            "unit": "percent",
+            "def": "Of reports submitted in the quarter, the share handed in by the due date (the review deadline counted from the day the reviewer accepted, plus any extension)."
+          }
+        ]
+      },
+      {
+        "id": "publication",
+        "title": "Publication",
+        "kpis": [
+          {
+            "key": "articles_published",
+            "label": "Articles published",
+            "unit": "count",
+            "def": "Articles published in the quarter."
+          },
+          {
+            "key": "research_articles_published",
+            "label": "Research articles published",
+            "unit": "count",
+            "def": "Of those, articles whose type is research content (not book reviews, editorials, policy briefs or invited perspectives)."
+          },
+          {
+            "key": "research_articles_year_to_date",
+            "label": "Research articles published this year",
+            "unit": "count",
+            "def": "Research articles published from 1 January to the end of the quarter."
+          },
+          {
+            "key": "issues_published",
+            "label": "Issues published",
+            "unit": "count",
+            "def": "Issues whose publication date falls in the quarter."
+          }
+        ]
+      },
+      {
+        "id": "reach",
+        "title": "Reach and diversity",
+        "kpis": [
+          {
+            "key": "author_countries",
+            "label": "Countries of the authors published",
+            "unit": "count",
+            "def": "Different countries among the authors of articles published in the quarter (authors with no country recorded are not counted)."
+          },
+          {
+            "key": "international_author_share",
+            "label": "Authors from outside the home country",
+            "unit": "percent",
+            "def": "Share of the published authors with a recorded country whose country is not Rwanda."
+          },
+          {
+            "key": "orcid_share",
+            "label": "Published authors with an ORCID iD",
+            "unit": "percent",
+            "def": "Share of the authors of articles published in the quarter who gave an ORCID iD. The iD is checked for format only."
+          },
+          {
+            "key": "ror_share",
+            "label": "Published authors with a ROR id",
+            "unit": "percent",
+            "def": "Share of the authors of articles published in the quarter who gave a ROR id. The id is checked for format only."
+          },
+          {
+            "key": "board_countries",
+            "label": "Countries on the editorial board",
+            "unit": "count",
+            "def": "Different countries recorded for the editorial board on the Indexing page (members with no country are not counted)."
+          }
+        ]
+      },
+      {
+        "id": "integrity",
+        "title": "Integrity and infrastructure",
+        "kpis": [
+          {
+            "key": "doi_deposit_success_share",
+            "label": "Articles whose DOI deposit Crossref accepted",
+            "unit": "percent",
+            "def": "Of articles published in the quarter, the share whose Crossref deposit is recorded as accepted. Crossref is not contacted from here."
+          },
+          {
+            "key": "metadata_complete_share",
+            "label": "Articles with complete metadata",
+            "unit": "percent",
+            "def": "Of articles published in the quarter, the share with an abstract, three keywords and an affiliation for every author."
+          },
+          {
+            "key": "retractions",
+            "label": "Articles retracted",
+            "unit": "count",
+            "def": "Articles marked as retracted in the quarter."
+          }
+        ]
+      }
+    ],
+    "notMeasured": [
+      {
+        "label": "Website uptime and security incidents",
+        "why": "Measured by the hosting service and the University IT team, not by this system."
+      },
+      {
+        "label": "Downloads and readership",
+        "why": "The system does not count downloads or readers by country yet."
+      },
+      {
+        "label": "External citations",
+        "why": "Needs a feed from OpenAlex or Crossref. Any figure must name its source and date."
+      },
+      {
+        "label": "Policy engagement and partnerships",
+        "why": "Recorded by the editorial office, not by the system."
+      },
+      {
+        "label": "Author and reviewer satisfaction",
+        "why": "There is no survey tool in the system."
+      },
+      {
+        "label": "Preservation status",
+        "why": "Depends on the preservation arrangement the University chooses."
+      },
+      {
+        "label": "Corrections and retractions handled within policy",
+        "why": "The policy sets no time limit yet, so there is nothing to measure against."
+      }
+    ]
+  },
   "tracking_number_format": "{journal}-{YYYY}-{seq:05d}"
 }

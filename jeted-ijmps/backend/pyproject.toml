@@ -56,6 +56,7 @@ ignore_missing_imports = true
 "tests/test_indexing_api.py" = ["F811"]
 "tests/test_author_country.py" = ["F811"]
 "tests/test_article_type.py" = ["F811"]
+"tests/test_quarterly_report.py" = ["F811"]
 "tests/test_production_api.py" = ["F811"]
 "tests/test_publication_*.py" = ["F811"]
 "tests/test_ai_api.py" = ["F811"]

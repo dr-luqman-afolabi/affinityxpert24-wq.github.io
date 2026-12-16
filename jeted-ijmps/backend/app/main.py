@@ -25,6 +25,7 @@ from app.routers import insight as insight_router
 from app.routers import manuscripts as manuscripts_router
 from app.routers import production as production_router
 from app.routers import public as public_router
+from app.routers import reports as reports_router
 from app.routers import reviews as reviews_router
 from app.routers.manuscripts import CREDIT_ROLES, SUBJECTS, UploadKind
 from app.scan import Scanner, make_scanner
@@ -70,6 +71,7 @@ def create_app(
     app.include_router(insight_router.router, prefix="/api/v1")
     app.include_router(production_router.router, prefix="/api/v1")
     app.include_router(indexing_router.router, prefix="/api/v1")
+    app.include_router(reports_router.router, prefix="/api/v1")
     app.include_router(ai_router.router, prefix="/api/v1")
     app.include_router(public_router.router, prefix="/api/v1")
 
