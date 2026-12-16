@@ -309,7 +309,7 @@
     J.transition(ms, 'SUBMITTED', 'Submitted by author'); ms.submittedAt = J.now();
     J.sys(ms, 'TECHNICAL_CHECK', 'Automatic acknowledgement and file checks queued');
     J.mail(J.me(), 'Submission received: ' + ms.tracking, 'Thank you. Your manuscript "' + ms.title + '" was received. Track it at any time in the Author Portal.');
-    J.autoTechCheck(ms); J.save(); return ms;
+    J.autoTechCheck(ms); J.autopilot(ms); J.save(); return ms;
   };
   J.addFile = function (ms, f) {
     J.require('file.upload.own');
@@ -426,6 +426,31 @@
     J.audit('automation.techcheck', ms.tracking, hold.length ? 'Held for editor: ' + hold.join('; ') : 'All automated checks passed');
     if (!hold.length) J.sys(ms, 'EDITORIAL_SCREENING', 'Automatic: technical checks passed');
     else { const eic = J.state.users.find(u => u.role === 'eic'); J.mail(eic, 'Automated checks flagged ' + ms.tracking, hold.join('\n')); }
+  };
+  /* DEMO ONLY, off by default (settings.automation.demoAutopilot). Plays the editor, the reviewers and the author so a demo can run from submission to publication
+     without clicks. In the live system these steps are done by people: the system never screens, assigns, reviews or decides on its own. Every action it takes is
+     written to the audit log as "Demo autopilot acting as ...". It stops, leaving the paper to a human, whenever an automated check holds it or no editor or reviewer is eligible. */
+  J.autopilot = function (ms) {
+    if (!J.state.settings.automation.demoAutopilot) return;
+    const original = J.state.session, say = (who, what) => J.asSystem(() => J.audit('demo.autopilot', ms.tracking, 'Demo autopilot acting as ' + who + ': ' + what));
+    const as = (u, fn) => { J.state.session = { userId: u.id }; return fn(); };
+    const eic = J.state.users.find(u => u.role === 'eic'), author = J.user(ms.submitterId);
+    try {
+      if (ms.state !== 'EDITORIAL_SCREENING') return say('system', 'stopped, the automated checks held this paper for an editor');
+      as(eic, () => J.screen(ms, { scope: true, format: true, similarity: '' })); say('Editor-in-Chief', 'screening passed');
+      const ed = J.suggestEditor(ms); if (!ed) return say('system', 'stopped, no editor without a conflict of interest is available');
+      as(eic, () => J.assignEditor(ms, ed.id)); say('Editor-in-Chief', 'assigned ' + ed.name);
+      const n = as(ed, () => J.autoInvite(ms, 2)); say(ed.name, 'invited ' + n + ' suggested reviewers');
+      ms.reviews.filter(r => r.round === ms.round && r.status === 'invited').forEach(r => {
+        const rv = J.user(r.reviewerId);
+        as(rv, () => J.respond(r.id, true));
+        as(rv, () => J.submitReview(r.id, { scores: { originality: 4, methodology: 4, significance: 4, clarity: 4 }, toAuthor: 'Simulated report from the demo autopilot. A real reviewer would comment here on the paper itself.', toEditor: 'Simulated.', rec: 'accept' }));
+        say(rv.name, 'accepted the invitation and sent a simulated report recommending acceptance');
+      });
+      if (ms.state !== 'DECISION_PENDING') return say('system', 'stopped, the reports are not all in');
+      as(ed, () => J.decide(ms, 'accept', 'Simulated decision letter from the demo autopilot. In the live system the handling editor writes this.')); say(ed.name, 'accepted the paper');
+      if (ms.state === 'IN_PRODUCTION') { as(eic, () => J.production(ms, 'proof')); say('Editor-in-Chief', 'copyediting done, proofs sent'); as(author, () => J.approveProof(ms)); say(author.name, 'approved the proofs'); }
+    } catch (e) { say('system', 'stopped: ' + e.message); } finally { J.state.session = original; }
   };
   J.openIssue = () => J.state.issues.find(i => i.status !== 'published');
   J.autoPublish = function (ms) {

@@ -122,6 +122,15 @@ const ok = (c, m) => { if (c) { passes++; console.log('  ✓', m); } else { fail
   await as('adm'); await go('#/dash'); ok(!(await text()).includes('Mobile Money, Digital Finance'), 'platform admin dashboard shows metadata only (no titles)');
   await as('r1'); await go('#/audit'); ok(!(await text()).includes('Simulate tampering'), 'reviewers see only their own history');
   await as('a1'); const xss = await J(() => { const m = JETED.newDraft(); m.title = '<img src=x onerror=window.__x=1>'; JETED.save(); return m.id; }); await pg.reload(); await pg.waitForSelector('#main h1'); await pg.waitForTimeout(300); const dh = await pg.innerHTML('#main'); ok(dh.includes('&lt;img src=x onerror') && !(await J(() => window.__x)) && (await pg.$$('#main img')).length === 0, 'user-supplied HTML is escaped (XSS)');
+  console.log('Automation');
+  await go('');
+  const journey = auto => pg.evaluate(a => { const j = JETED; j.state.settings.automation.demoAutopilot = a; const u = j.register({ name: 'Auto Tester', email: 'auto-' + a + '@example.org', affiliation: 'University of Kigali', orcid: '', role: 'author', keywords: '', agree: true }); j.verifyEmail(u.token);
+    const m = j.newDraft(); m.title = 'Digital payments and financial inclusion for small enterprises'; m.abstract = 'We study how mobile money and digital payments support financial inclusion and economic development for small enterprises in Rwanda and wider Africa, using survey data on fintech adoption and productivity.'; m.keywords = ['mobile money', 'fintech', 'Rwanda']; m.subject = j.config.journal.subjects[4]; m.funding = 'none';
+    j.addFile(m, { name: 'manuscript.docx', size: 1000, kind: 'manuscript', sha256: 'a'.repeat(64), round: 1 }); j.DECLS.forEach(([k]) => { m.declarations[k] = true; }); j.submit(m); j.state.settings.automation.demoAutopilot = false;
+    return { state: m.state, steps: m.timeline.length, logged: j.state.audit.filter(e => e.action === 'demo.autopilot' && e.entity === m.tracking).length }; }, auto);
+  { const off = await journey(false); ok(off.state === 'EDITORIAL_SCREENING' && off.logged === 0, 'without the demo autopilot a clean submission stops at editorial screening, a human step (' + off.state + ')'); }
+  { const on = await journey(true); ok(on.state === 'PUBLISHED' && on.logged >= 6, 'with the demo autopilot a submission runs on its own to PUBLISHED, every simulated step logged (' + on.state + ', ' + on.logged + ' log entries)'); }
+  await pg.reload(); await pg.waitForSelector('#main h1');
   ok(errs.filter(e => !/favicon/.test(e)).length === 0, 'no console or page errors' + (errs.length ? ': ' + errs.slice(0, 3).join(' | ') : ''));
 
   const own = new URL(url).origin; const foreign = [...origins].filter(o => o !== own); ok(foreign.length === 0, 'site makes NO requests to other hosts (no CDN/fonts/analytics)' + (foreign.length ? ': ' + foreign.join(', ') : ''));

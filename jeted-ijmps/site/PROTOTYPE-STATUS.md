@@ -31,3 +31,8 @@ Accept/reject decisions and the editorial scope judgement stay with human editor
 - Real email/SMS, similarity service, antivirus, Crossref, OAI-PMH/Google Scholar tags, OJS integration (ADR-001 spike).
 - APC/waivers (FIN), appeals, corrections/retractions, CRediT roles, reviewer certificates, multi-language UI, load/security testing, accessibility audit beyond semantic HTML and keyboard focus styles.
 - Official University of Kigali branding: colours are a placeholder palette (`js/config.js`).
+
+## Demo autopilot (added in this version)
+A switch under Admin, Automation policy ("Demo autopilot"), off by default. When on, a submission that passes the automated technical checks runs by itself through screening, editor assignment, reviewer invitations, two simulated reviewer reports, an acceptance decision, copyediting, proof approval and publication. Each step is written to the audit log as "Demo autopilot acting as ...". If a check holds the paper, or no eligible editor or reviewer exists, it stops and leaves the paper to a person.
+
+This exists so reviewers of the prototype can watch the whole journey without clicking through every role. It is not the intended production behaviour: in the live system people screen, review and decide, and the system only automates the administrative steps (checks, reminders, hand-overs, starting production, publishing after the author approves the proof). The simulated reviewers always recommend acceptance, so the demo never shows a rejection or a revision round. The online preview has the switch turned on; the repository default is off.
