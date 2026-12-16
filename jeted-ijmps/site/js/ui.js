@@ -82,9 +82,9 @@
   R.board = function () {
     const j = C.journal, eic = j.editorInChief, board = j.board || [];
     return `<h1>Editorial board</h1><p>${esc(j.name)}</p>
-      ${U.card('Editor-in-Chief', `<p><strong>${esc(eic.name)}</strong></p>`)}
-      ${U.card('Editorial board members', board.length ? `<ul>${board.map(b => `<li><strong>${esc(b.name)}</strong></li>`).join('')}</ul>` : '<p class="muted">To be announced.</p>')}
-      <p class="muted">Affiliations and short biographies will be added when the journal supplies them.</p>`;
+      ${U.card('Editor-in-Chief', `<p><strong>${esc(eic.name)}</strong>${eic.affiliation ? '<br>' + esc(eic.affiliation) : ''}</p>`)}
+      ${U.card('Editorial board members', board.length ? `<ul>${board.map(b => `<li><strong>${esc(b.name)}</strong>${b.affiliation ? ', ' + esc(b.affiliation) : ''}</li>`).join('')}</ul>` : '<p class="muted">To be announced.</p>')}
+      <p class="muted">Short biographies will be added when the journal supplies them.</p>`;
   };
 
   R.policies = function () {
