@@ -21,6 +21,10 @@ A blank cell means **denied** (deny by default). Roles marked † are planned an
 | PUT | `/admin/settings/deadlines` | ✔ |  |  | ✔ |  |  |  |  |  | yes |
 | GET | `/admin/settings/publication` | ✔ |  |  | ✔ |  |  |  |  |  | read |
 | PUT | `/admin/settings/publication` | ✔ |  |  | ✔ |  |  |  |  |  | yes |
+| GET | `/admin/tasks` | ✔ |  |  | ✔ |  |  |  |  |  | read |
+| POST | `/admin/tasks` | ✔ |  |  | ✔ |  |  |  |  |  | yes |
+| PATCH | `/admin/tasks/{task_id}` | ✔ |  |  | ✔ |  |  |  |  |  | yes |
+| POST | `/admin/tasks/{task_id}/cancel` | ✔ |  |  | ✔ |  |  |  |  |  | yes |
 | PUT | `/admin/users/{user_id}/roles` | ✔ |  |  |  |  |  |  |  |  | yes |
 | POST | `/ai/invocations/{invocation_id}/decision` |  |  | ✔ | ✔ |  |  |  |  |  | yes |
 | GET | `/analytics/summary` | ✔ |  | ✔ | ✔ |  |  |  |  |  | read |
@@ -93,5 +97,7 @@ A blank cell means **denied** (deny by default). Roles marked † are planned an
 | GET | `/reviews/{id}` |  |  |  |  |  |  |  |  | ✔ | read |
 | GET | `/reviews/{id}/files/{file_id}/download` |  |  |  |  |  |  |  |  | ✔ | read |
 | POST | `/reviews/{id}/report` |  |  |  |  |  |  |  |  | ✔ | yes |
+| GET | `/tasks/mine` | ✔ |  | ✔ | ✔ | ✔ | ✔ | ✔ |  |  | read |
+| POST | `/tasks/{task_id}/complete` | ✔ |  | ✔ | ✔ | ✔ | ✔ | ✔ |  |  | yes |
 
 Policy roles: admin, author, editor, eic, integrity, office, production, public, reviewer, system.

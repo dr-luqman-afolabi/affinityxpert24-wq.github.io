@@ -312,6 +312,48 @@ const ok = (c, m) => { if (c) { passes++; console.log('  ✓', m); } else { fail
   await as('eic'); await go('#/admin'); ok(/Email the Editor-in-Chief when a new alert appears/.test(await text()), 'the automation policy has a switch for alerts');
   { const real = await J(() => { const j = JETED; j.state.alertsNotified = []; const n = j.state.outbox.filter(m => /^JETED alerts/.test(m.subject)).length; j.asSystem(j.runScheduler); return { listed: j.alerts().length, sent: j.state.outbox.filter(m => /^JETED alerts/.test(m.subject)).length - n }; });
     ok(real.listed === 0 ? real.sent === 0 : real.sent === 1, 'the scheduler pass sends the alerts that are open (' + real.listed + ' open, ' + real.sent + ' sent)'); }
+  console.log('Assigned tasks');
+  await as('a1'); ok(await pg.evaluate(() => JETED.ui.routes.tasks().includes('cannot open')), 'an author cannot open the tasks page');
+  await as('r1'); ok(await pg.evaluate(() => JETED.ui.routes.tasks().includes('cannot open')), 'a reviewer cannot open the tasks page');
+  await as('e2'); ok(await pg.evaluate(() => { const h = JETED.ui.routes.tasks([]); return !h.includes('cannot open') && !h.includes('Assign a task'); }), 'an editor opens the tasks page but sees no form to assign tasks');
+  await as('eic'); await go('#/alerts/'); await go('#/tasks/new/doaj');
+  { const t = await text(); ok(/Assign a task/.test(t) && await pg.inputValue('[name="title"]') === 'Follow up: DOAJ' && await pg.inputValue('[name="subject"]') === 'doaj', 'the form opens with the service filled in from a link (' + await pg.inputValue('[name="title"]') + ')'); }
+  await pg.fill('[name="detail"]', 'Use the 2027 form.'); await pg.selectOption('[name="assigneeId"]', 'e1'); await pg.fill('[name="dueOn"]', await pg.evaluate(() => new Date(JETED.now() + 5 * 86400000).toISOString().slice(0, 10)));
+  await pg.click('form[data-form="task"] button[type="submit"]'); await pg.waitForSelector('#main h1');
+  { const t = await text(); ok(/Follow up: DOAJ/.test(t) && /Open tasks/.test(t), 'the Editor-in-Chief assigns a task and sees it listed');
+    const m = await J(() => { const j = JETED, t = j.tasks()[0]; const mail = j.state.outbox.filter(x => /^New task for you/.test(x.subject)).slice(-1)[0]; return { n: j.tasks().length, status: t.status, who: t.assigneeId, mail: mail && mail.subject, to: mail && mail.toId, body: mail && mail.body, notified: j.state.notifications.some(x => x.userId === 'e1' && /^New task for you/.test(x.text)), audit: j.state.audit.filter(x => x.action === 'task.create').length }; });
+    ok(m.n === 1 && m.status === 'open' && m.who === 'e1' && m.to === 'e1' && /Follow up: DOAJ/.test(m.mail) && /Use the 2027 form\./.test(m.body) && m.notified && m.audit === 1, 'the assignee gets an email and a notification, and the action is audited'); }
+  { const q = await J(() => { const j = JETED, out = {}; const tries = {
+      pastDue: { title: 'Valid title', assigneeId: 'e1', dueOn: '2020-01-01' }, badService: { title: 'Valid title', assigneeId: 'e1', subject: 'nope' }, author: { title: 'Valid title', assigneeId: 'a1' },
+      reviewer: { title: 'Valid title', assigneeId: 'r1' }, short: { title: 'ab', assigneeId: 'e1' }, long: { title: 'x'.repeat(201), assigneeId: 'e1' }, nobody: { title: 'Valid title', assigneeId: 'zzz' } };
+    Object.keys(tries).forEach(k => { try { j.createTask(tries[k]); out[k] = 'accepted'; } catch (e) { out[k] = e.message; } });
+    out.count = j.tasks().length; return out; });
+    ok(/past/.test(q.pastDue) && /no index/i.test(q.badService) && /active staff/.test(q.author) && /active staff/.test(q.reviewer) && /3 to 200/.test(q.short) && /3 to 200/.test(q.long) && /active staff/.test(q.nobody) && q.count === 1, 'a task needs a real title, a future date, a known service and a staff member (' + JSON.stringify(q) + ')'); }
+  await as('e1'); { const nav = await pg.evaluate(() => document.querySelector('nav[aria-label="Main"]').innerText); ok(/Tasks \(1\)/.test(nav), 'the assignee sees the number of their open tasks in the menu'); }
+  await go('#/tasks'); { const t = await text(); ok(/My open tasks/.test(t) && /Follow up: DOAJ/.test(t) && !/Assign a task/.test(t) && !/Cancel/.test(t), 'the assignee sees their own tasks and no assign or cancel controls'); }
+  await as('e2'); ok(await pg.evaluate(() => { try { JETED.completeTask(JETED.tasks()[0].id, 'x'); return false; } catch (e) { return /Only the person/.test(e.message); } }), 'another editor cannot finish someone else\'s task');
+  ok(await pg.evaluate(() => { try { JETED.cancelTask(JETED.tasks()[0].id, 'because'); return false; } catch (e) { return /Not permitted/.test(e.message); } }), 'an editor cannot cancel a task');
+  await as('e1'); await go('#/tasks'); await pg.click('[data-act="taskdone"]'); await pg.waitForFunction(() => JETED.tasks()[0].status === 'done');
+  { const m = await J(() => { const j = JETED, t = j.tasks()[0]; return { note: t.closingNote, by: t.closedBy, mail: j.state.outbox.filter(x => /^Task done/.test(x.subject)).slice(-1)[0], audit: j.state.audit.filter(x => x.action === 'task.complete').length, text: JSON.stringify(j.state.audit.filter(x => /^task\./.test(x.action))) }; });
+    ok(m.note === 'Test reason' && m.by === 'e1' && m.mail && m.mail.toId === 'eic' && m.audit === 1, 'the assignee marks it done with a note and the Editor-in-Chief is told');
+    ok(!/DOAJ|2027 form|Test reason/.test(m.text), 'the audit log records what was done, never the text of the task or the note'); }
+  ok(await pg.evaluate(() => { const j = JETED; try { j.completeTask(j.tasks()[0].id, 'again'); return false; } catch (e) { return /already closed/.test(e.message); } }), 'a closed task cannot be finished again');
+  await as('eic'); ok(await pg.evaluate(() => { const j = JETED; try { j.updateTask(j.tasks()[0].id, { title: 'Changed' }); return false; } catch (e) { return /closed task cannot be changed/.test(e.message); } }), 'a closed task cannot be changed');
+  { const q = await J(() => { const j = JETED, out = {}; j.state.alertsNotified = [];
+      const t = j.createTask({ title: 'Update the board page', assigneeId: 'e1', dueOn: '' }); j.updateTask(t.id, { assigneeId: 'e2' });
+      out.handed = j.state.outbox.filter(x => /^Task handed to you/.test(x.subject)).map(x => x.toId); j.updateTask(t.id, { assigneeId: 'e2' }); out.handedAgain = j.state.outbox.filter(x => /^Task handed to you/.test(x.subject)).length;
+      t.dueOn = '2026-01-01'; out.overdue = j.taskOverdue(t); const a = j.alerts().filter(x => x.rule === 'task_overdue'); out.alert = a.map(x => x.key + '|' + x.severity + '|' + x.title + '|' + x.owner);
+      const n = j.state.outbox.length; j.asSystem(j.runAlerts); const sent = j.state.outbox.slice(n); out.sent = sent.map(x => x.toId + ':' + x.subject.slice(0, 40)); j.asSystem(j.runAlerts); out.again = j.state.outbox.length - n - sent.length;
+      out.id = t.id; return out; });
+    ok(JSON.stringify(q.handed) === '["e2"]' && q.handedAgain === 1, 'handing a task to someone else tells them, and handing it to the same person tells nobody');
+    ok(q.overdue === true && q.alert.length === 1 && /^task_overdue:.+\|medium\|Task overdue: Update the board page\|/.test(q.alert[0]), 'an open task past its due date is a medium alert (' + q.alert + ')');
+    ok(q.sent.length === 2 && q.sent.some(x => /^eic:JETED alerts: \d+ new/.test(x)) && q.sent.some(x => /^e2:Task overdue: Update the/.test(x)) && q.again === 0, 'the Editor-in-Chief and the assignee are each told once (' + q.sent + ')');
+    await go('#/alerts'); const t = await text(); ok(/Task overdue: Update the board page/.test(t) && /Open tasks/.test(t), 'the alerts page lists the overdue task and links to the tasks page');
+    await go('#/tasks'); const t2 = await text(); ok(/overdue/.test(t2), 'the tasks page marks it overdue');
+    await J(() => { const j = JETED; j.cancelTask(j.tasks().find(x => x.title === 'Update the board page').id, 'Not needed any more'); });
+    const c = await J(() => { const j = JETED; j.asSystem(j.runAlerts); return { alerts: j.alerts().filter(x => x.rule === 'task_overdue').length, mail: j.state.outbox.slice(-1)[0].subject, to: j.state.outbox.slice(-1)[0].toId, seen: j.state.alertsNotified.filter(k => /^task_overdue/.test(k)).length }; });
+    ok(c.alerts === 0 && c.seen === 0 && c.mail === 'Task cancelled: Update the board page' && c.to === 'e2', 'cancelling needs a reason, tells the assignee and clears the alert'); }
+  ok(await pg.evaluate(() => { const j = JETED; try { j.cancelTask(j.tasks()[1].id, 'x'); return false; } catch (e) { return /already closed|Say why/.test(e.message); } }), 'a cancelled task cannot be cancelled again');
   await pg.reload(); await pg.waitForSelector('#main h1');
   ok(errs.filter(e => !/favicon/.test(e)).length === 0, 'no console or page errors' + (errs.length ? ': ' + errs.slice(0, 3).join(' | ') : ''));
 

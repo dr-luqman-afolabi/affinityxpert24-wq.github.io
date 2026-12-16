@@ -27,6 +27,7 @@ from app.routers import production as production_router
 from app.routers import public as public_router
 from app.routers import reports as reports_router
 from app.routers import reviews as reviews_router
+from app.routers import tasks as tasks_router
 from app.routers.manuscripts import CREDIT_ROLES, SUBJECTS, UploadKind
 from app.scan import Scanner, make_scanner
 from app.storage import Storage, make_storage
@@ -72,6 +73,7 @@ def create_app(
     app.include_router(production_router.router, prefix="/api/v1")
     app.include_router(indexing_router.router, prefix="/api/v1")
     app.include_router(reports_router.router, prefix="/api/v1")
+    app.include_router(tasks_router.router, prefix="/api/v1")
     app.include_router(ai_router.router, prefix="/api/v1")
     app.include_router(public_router.router, prefix="/api/v1")
 

@@ -569,9 +569,54 @@ paths:
       responses: { '200': { description: 'The updated report' }, '422': { $ref: '#/components/responses/Problem' } }
   /admin/alerts:
     get:
-      summary: The alerts open now, most serious first (application deadlines, services marked Action required, measures below target, failed Crossref deposits, services ready to apply). Worked out from the Indexing data; nothing is sent to any outside service. New alerts are also sent once to the Editor-in-Chief by the worker unless the journal's automation switch "alerts" is off.
+      summary: The alerts open now, most serious first (application deadlines, services marked Action required, measures below target, failed Crossref deposits, services ready to apply, tasks past their due date). Worked out from the Indexing data; nothing is sent to any outside service. New alerts are also sent once to the Editor-in-Chief by the worker unless the journal's automation switch "alerts" is off.
       x-roles: [eic, admin]
       responses: { '200': { description: 'Counts by level and the open alerts, each with a stable key, rule, level, title, detail and owner' } }
+  /admin/tasks:
+    post:
+      summary: Assign a task (a corrective action) to one active staff member, with an optional due date and related indexing service. The assignee is told by notification and e-mail. The due date cannot be in the past.
+      x-roles: [eic, admin]
+      x-audit: task.create
+      requestBody: { required: true, content: { application/json: { schema: { type: object, required: [title, assignee_id], properties: { title: { type: string, minLength: 3, maxLength: 200 }, detail: { type: string, maxLength: 2000 }, assignee_id: { type: string, format: uuid }, due_on: { type: string, format: date, nullable: true }, subject: { type: string, nullable: true, description: 'An indexing service id' } } } } } }
+      responses: { '201': { description: The task }, '403': { $ref: '#/components/responses/Problem' }, '422': { $ref: '#/components/responses/Problem' } }
+    get:
+      summary: All tasks of the journal, open by default, soonest due date first
+      x-roles: [eic, admin]
+      parameters:
+        - { name: status, in: query, required: false, schema: { type: string, enum: [open, closed, all], default: open } }
+        - { name: assignee_id, in: query, required: false, schema: { type: string, format: uuid } }
+      responses: { '200': { description: 'Tasks, each with assignee, creator, due date, overdue flag and closing note' } }
+  /admin/tasks/{task_id}:
+    parameters: [{ name: task_id, in: path, required: true, schema: { type: string, format: uuid } }]
+    patch:
+      summary: Change an open task (title, details, due date, service) or hand it to someone else, who is then told. A closed task cannot be changed (409).
+      x-roles: [eic, admin]
+      x-audit: task.update
+      requestBody: { required: true, content: { application/json: { schema: { type: object, properties: { title: { type: string, minLength: 3, maxLength: 200 }, detail: { type: string, maxLength: 2000 }, assignee_id: { type: string, format: uuid }, due_on: { type: string, format: date, nullable: true }, subject: { type: string, nullable: true } } } } } }
+      responses: { '200': { description: The task }, '404': { $ref: '#/components/responses/Problem' }, '409': { $ref: '#/components/responses/Problem' }, '422': { $ref: '#/components/responses/Problem' } }
+  /admin/tasks/{task_id}/cancel:
+    parameters: [{ name: task_id, in: path, required: true, schema: { type: string, format: uuid } }]
+    post:
+      summary: Cancel an open task with a reason (3 characters or more). The assignee is told. The task is then closed for good.
+      x-roles: [eic, admin]
+      x-audit: task.cancel
+      requestBody: { required: true, content: { application/json: { schema: { type: object, required: [reason], properties: { reason: { type: string, minLength: 3, maxLength: 1000 } } } } } }
+      responses: { '200': { description: The task }, '404': { $ref: '#/components/responses/Problem' }, '409': { $ref: '#/components/responses/Problem' }, '422': { $ref: '#/components/responses/Problem' } }
+  /tasks/mine:
+    get:
+      summary: The tasks assigned to the signed-in staff member, open by default
+      x-roles: [editor, eic, admin, office, production, integrity]
+      parameters:
+        - { name: status, in: query, required: false, schema: { type: string, enum: [open, closed, all], default: open } }
+      responses: { '200': { description: Tasks assigned to me } }
+  /tasks/{task_id}/complete:
+    parameters: [{ name: task_id, in: path, required: true, schema: { type: string, format: uuid } }]
+    post:
+      summary: Mark a task done, with an optional note. Only the assignee, or the Editor-in-Chief or an admin, can do this (403 otherwise). The creator is told. The task is then closed for good.
+      x-roles: [editor, eic, admin, office, production, integrity]
+      x-audit: task.complete
+      requestBody: { required: false, content: { application/json: { schema: { type: object, properties: { note: { type: string, maxLength: 1000 } } } } } }
+      responses: { '200': { description: The task }, '403': { $ref: '#/components/responses/Problem' }, '404': { $ref: '#/components/responses/Problem' }, '409': { $ref: '#/components/responses/Problem' } }
   /admin/reports/quarterly:
     get:
       summary: Quarterly report for the Editor-in-Chief (exact figures) or, with audience=management, for University management (counts and rates only; any figure resting on fewer than 5 cases is withheld). Omit year and quarter for the current quarter. Counts and rates only, no titles or names; nothing is sent to any outside service.

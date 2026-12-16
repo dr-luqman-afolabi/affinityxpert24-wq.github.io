@@ -31,8 +31,33 @@ def _docs(n: int) -> str:
     return f"{n} {'document' if n == 1 else 'documents'}"
 
 
-def evaluate(rep: dict[str, Any], policy: Policy, today: date) -> list[dict[str, Any]]:
-    """The open alerts for an indexing report, most serious first."""
+def open_overdue_tasks(conn: Connection, journal_id: Any, today: date) -> list[dict[str, Any]]:
+    """Open tasks whose due date has passed, with the assignee's name (read-only)."""
+    rows = conn.execute(
+        text(
+            "SELECT t.id::text AS id, t.title, t.due_on, t.assignee_id::text AS assignee_id, u.name AS assignee_name "
+            "FROM tasks t JOIN users u ON u.id = t.assignee_id "
+            "WHERE t.journal_id = :j AND t.status = 'open' AND t.due_on IS NOT NULL AND t.due_on < :today "
+            "ORDER BY t.due_on, t.id"
+        ),
+        {"j": journal_id, "today": today},
+    ).all()
+    return [
+        {
+            "id": r.id,
+            "title": r.title,
+            "due_on": r.due_on.isoformat(),
+            "assignee_id": r.assignee_id,
+            "assignee": r.assignee_name,
+        }
+        for r in rows
+    ]
+
+
+def evaluate(
+    rep: dict[str, Any], policy: Policy, today: date, tasks: list[dict[str, Any]] | None = None
+) -> list[dict[str, Any]]:
+    """The open alerts for an indexing report and the overdue tasks, most serious first."""
     sev = {r["rule"]: r["severity"] for r in policy.raw["alert_rules"]}  # type: ignore[attr-defined]
     out: list[dict[str, Any]] = []
 
@@ -48,6 +73,16 @@ def evaluate(rep: dict[str, Any], policy: Policy, today: date) -> list[dict[str,
                 "owner": owner,
             }
         )
+
+    for t in tasks or []:
+        add(
+            "task_overdue",
+            t["id"],
+            f"Task overdue: {t['title']}",
+            f"Due {t['due_on']}, assigned to {t['assignee']}.",
+            t["assignee"],
+        )
+        out[-1]["assignee_id"] = t["assignee_id"]
 
     for x in rep["indexes"]:
         if x["overdue"]:
@@ -111,7 +146,12 @@ def current(
     conn: Connection, settings: Settings, policy: Policy, journal: Any, now: datetime | None = None
 ) -> list[dict[str, Any]]:
     now = now or datetime.now(UTC)
-    return evaluate(indexing.report(conn, settings, policy, journal, now), policy, now.date())
+    return evaluate(
+        indexing.report(conn, settings, policy, journal, now),
+        policy,
+        now.date(),
+        open_overdue_tasks(conn, journal.id, now.date()),
+    )
 
 
 def counts(alerts: list[dict[str, Any]]) -> dict[str, int]:
@@ -151,6 +191,24 @@ def notify(
     for u in users:
         notify_user(conn, u.id, subject)
         queue_email(conn, to_address=u.email, to_user_id=u.id, template="alert", subject=subject, body=body)
+    due = {a["assignee_id"] for a in fresh if a["rule"] == "task_overdue"}
+    for a in fresh:
+        if a["rule"] != "task_overdue":
+            continue
+        who = conn.execute(
+            text("SELECT id, email::text AS email FROM users WHERE id = CAST(:i AS uuid) AND status = 'active'"),
+            {"i": a["assignee_id"]},
+        ).first()
+        if who is not None:
+            notify_user(conn, who.id, a["title"], "/tasks")
+            queue_email(
+                conn,
+                to_address=who.email,
+                to_user_id=who.id,
+                template="task",
+                subject=a["title"],
+                body=f"{a['detail']}\nThis task is past its due date.\n\nOpen the Tasks page in the journal system.",
+            )
     audit.record(
         conn,
         action="alerts.notified",
@@ -158,7 +216,7 @@ def notify(
         actor_id=None,
         actor_role="system",
         journal_id=journal.id,
-        detail={"new": [a["key"] for a in fresh], "recipients": len(users)},
+        detail={"new": [a["key"] for a in fresh], "recipients": len(users), "assignees": len(due)},
     )
     conn.commit()
     return {"alerts": len(fresh), "recipients": len(users)}

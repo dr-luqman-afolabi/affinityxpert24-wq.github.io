@@ -10,6 +10,7 @@
   function chrome() {
     const u = J.me(), th = C.theme, root = document.documentElement.style;
     root.setProperty('--primary', th.primary); root.setProperty('--primary-dark', th.primaryDark); root.setProperty('--accent', th.accent); root.setProperty('--surface', th.surface); root.setProperty('--ink', th.ink);
+    const nTasks = u ? J.openTasksFor(u.id).length : 0;
     const nAlerts = u && ['eic', 'admin'].includes(u.role) ? J.alerts().length : 0;
     const unread = u ? J.state.notifications.filter(n => n.userId === u.id && !n.read).length : 0;
     const roles = ['author', 'reviewer', 'editor', 'eic', 'admin'], roleName = { author: 'Authors', reviewer: 'Reviewers', editor: 'Editors', eic: 'Editor-in-Chief', admin: 'Administrators' };
@@ -17,7 +18,7 @@
     $('#platformbar').innerHTML = `<span><strong>${esc(C.platform.name)}</strong> · ${esc(C.platform.subtitle)} · ${esc(C.platform.institution)}</span><span class="jlist">${C.journals.map(j => `<span class="${j.active ? 'on' : ''}" title="${esc(j.name)}">${esc(j.code)}${j.active ? '' : ' (soon)'}</span>`).join('')}</span>`;
     const link = (h, t) => `<a href="${h}"${location.hash.startsWith(h) && h !== '#/' ? ' aria-current="page"' : ''}>${t}</a>`;
     $('#hdr').innerHTML = `<a class="brand" href="#/"><span class="mark" aria-hidden="true">J</span><span><strong>${esc(C.journal.short)}</strong><small>${esc(C.journal.name)}</small></span></a>
-      <nav aria-label="Main">${link('#/', 'Home')}${link('#/about', 'About')}${link('#/issues', 'Issues')}${link('#/authors', 'For authors')}${link('#/board', 'Editorial board')}${link('#/policies', 'Policies')}${link('#/stats', 'Statistics')}${u ? link('#/dash', 'Dashboard') : link('#/portal', 'Portals')}${u && ['editor', 'eic', 'admin'].includes(u.role) ? link('#/analytics', 'Analytics') : ''}${u && ['eic', 'admin'].includes(u.role) ? link('#/admin', 'Admin') : ''}${u && ['eic', 'admin'].includes(u.role) ? link('#/indexing', 'Indexing') : ''}${u && ['eic', 'admin'].includes(u.role) ? link('#/report', 'Report') : ''}${u && ['eic', 'admin'].includes(u.role) ? link('#/alerts', 'Alerts' + (nAlerts ? ' (' + nAlerts + ')' : '')) : ''}${u ? link('#/audit', 'Audit') + link('#/outbox', 'Outbox') : ''}</nav>
+      <nav aria-label="Main">${link('#/', 'Home')}${link('#/about', 'About')}${link('#/issues', 'Issues')}${link('#/authors', 'For authors')}${link('#/board', 'Editorial board')}${link('#/policies', 'Policies')}${link('#/stats', 'Statistics')}${u ? link('#/dash', 'Dashboard') : link('#/portal', 'Portals')}${u && ['editor', 'eic', 'admin'].includes(u.role) ? link('#/analytics', 'Analytics') : ''}${u && ['eic', 'admin'].includes(u.role) ? link('#/admin', 'Admin') : ''}${u && ['eic', 'admin'].includes(u.role) ? link('#/indexing', 'Indexing') : ''}${u && ['eic', 'admin'].includes(u.role) ? link('#/report', 'Report') : ''}${u && ['eic', 'admin', 'editor'].includes(u.role) ? link('#/tasks', 'Tasks' + (nTasks ? ' (' + nTasks + ')' : '')) : ''}${u && ['eic', 'admin'].includes(u.role) ? link('#/alerts', 'Alerts' + (nAlerts ? ' (' + nAlerts + ')' : '')) : ''}${u ? link('#/audit', 'Audit') + link('#/outbox', 'Outbox') : ''}</nav>
       <div class="who">${u ? `<a href="#/notifications" class="bell" aria-label="${unread} unread notifications">🔔 ${unread || ''}</a><span class="me">${esc(u.name)} <small>${esc(u.role)}</small></span> <button class="btn ghost" data-act="signout">Sign out</button>` : `<a class="btn" href="#/signup">Sign up</a>`} ${sel}</div>`;
     const off = J.state.clockDays || 0;
     $('#ftr').innerHTML = `<p><strong>${esc(C.journal.name)}</strong> · ${esc(C.platform.institution)} · ${esc(C.platform.name)} · <code>${esc(C.platform.host)}</code> · <a href="mailto:${esc(C.contact.editorialOffice)}">${esc(C.contact.editorialOffice)}</a></p>
@@ -44,6 +45,8 @@
 
   const A = {
     print: () => window.print(),
+    taskdone: el => { const n = prompt('Add a note about what was done (optional):', ''); if (n == null) return; run(() => J.completeTask(el.dataset.id, n), 'Task marked done.'); },
+    taskcancel: el => { const r = prompt('Why is this task cancelled? (required)'); if (r == null) return; run(() => J.cancelTask(el.dataset.id, r), 'Task cancelled. The assignee has been told.'); },
     toggle: el => { const t = document.getElementById(el.dataset.target); t.hidden = !t.hidden; },
     signin: el => { J.signIn(el.dataset.uid); go(el.dataset.go || '#/dash'); },
     signout: () => { J.signOut(); go('#/'); },
@@ -81,6 +84,7 @@
   document.addEventListener('click', e => { const el = e.target.closest('[data-act]'); if (!el || el.tagName === 'SELECT' || el.tagName === 'INPUT' && el.type === 'file') return; if (el.tagName === 'A') return; if (A[el.dataset.act]) { if (el.type === 'submit') e.preventDefault(); A[el.dataset.act](el); } });
   document.addEventListener('change', async e => {
     const t = e.target, ch = t.dataset.actChange;
+    if (ch === 'taskassign') { run(() => J.updateTask(t.dataset.id, { assigneeId: t.value }), 'Task handed over. The new assignee has been told.'); return; }
     if (ch === 'who') { if (t.value) { J.signIn(t.value); go('#/dash'); } return; }
     if (ch === 'upload' || ch === 'uploadrev') {
       const f = t.files[0]; if (!f) return; const m = ms(curId());
@@ -100,6 +104,7 @@
   document.addEventListener('submit', e => {
     const f = e.target.closest('form[data-form]'); if (!f) { if (e.target.matches && e.target.matches('form')) e.preventDefault(); return; } e.preventDefault(); const d = Object.fromEntries(new FormData(f).entries());
     if (f.dataset.form === 'signup') run(() => { const u = J.register({ name: d.name, email: d.email, affiliation: d.affiliation, orcid: d.orcid, role: d.role, keywords: d.keywords, agree: !!d.agree }); go('#/outbox'); return u; }, 'Account created. Open the Outbox to find your (simulated) verification email.');
+    if (f.dataset.form === 'task') run(() => { const t = J.createTask({ title: d.title, detail: d.detail, assigneeId: d.assigneeId, dueOn: d.dueOn, subject: d.subject }); go('#/tasks'); return t; }, 'Task assigned. The person has been told.');
     if (f.dataset.form === 'deadlines') run(() => { J.require('settings'); Object.keys(d).forEach(k => { const n = +d[k]; if (!(n >= 1 && n <= 120)) throw new Error('Deadlines must be 1 to 120 days.'); J.state.settings.deadlines[k] = n; }); J.audit('settings.deadlines', 'settings', JSON.stringify(J.state.settings.deadlines)); J.runScheduler(); }, 'Deadlines saved and audited.');
   });
   // signup happens before a session exists: allow the outbox page for the newly registered user's mail

@@ -42,6 +42,9 @@ def plus(n: int) -> str:
     return (TODAY + timedelta(days=n)).isoformat()
 
 
+TASKS = [{"id": "t1", "title": "Send the DOAJ form", "due_on": plus(-2), "assignee_id": "u1", "assignee": "Ada Okoro"}]
+
+
 def crafted(failed: int = 0) -> dict[str, Any]:
     return {
         "facts": {"doi_deposits_failed": failed},
@@ -74,7 +77,7 @@ def crafted(failed: int = 0) -> dict[str, Any]:
 
 # ------------------------------------------------------------------ the rules
 def test_each_rule_fires_on_its_own_condition_and_most_serious_comes_first() -> None:
-    got = alerts.evaluate(crafted(failed=2), POLICY, TODAY)
+    got = alerts.evaluate(crafted(failed=2), POLICY, TODAY, TASKS)
     assert [f"{a['key']}:{a['severity']}" for a in got] == [
         "action_required:f:high",
         "action_required:g:high",
@@ -84,20 +87,21 @@ def test_each_rule_fires_on_its_own_condition_and_most_serious_comes_first() -> 
         "deadline_soon:d:medium",
         "monitor_gap:metadata:medium",
         "no_owner:g:medium",
+        "task_overdue:t1:medium",
         "ready_to_apply:h:info",
         "ready_to_apply:k:info",
     ]
 
 
 def test_the_policy_lists_exactly_the_rules_the_code_can_fire() -> None:
-    fired = {a["rule"] for a in alerts.evaluate(crafted(failed=1), POLICY, TODAY)}
+    fired = {a["rule"] for a in alerts.evaluate(crafted(failed=1), POLICY, TODAY, TASKS)}
     listed = {r["rule"] for r in POLICY.raw["alert_rules"]}  # type: ignore[attr-defined]
-    assert fired == listed and len(listed) == 7
+    assert fired == listed and len(listed) == 8
     assert {r["severity"] for r in POLICY.raw["alert_rules"]} == {"high", "medium", "info"}  # type: ignore[attr-defined]
 
 
 def test_the_wording_is_the_same_as_the_prototype() -> None:
-    by = {a["key"]: a["detail"] for a in alerts.evaluate(crafted(failed=1), POLICY, TODAY)}
+    by = {a["key"]: a["detail"] for a in alerts.evaluate(crafted(failed=1), POLICY, TODAY, TASKS)}
     assert by["deadline_overdue:a"] == f"Deadline {plus(-3)}, with 2 documents still outstanding."
     assert by["deadline_soon:b"] == f"Deadline {plus(10)}, in 10 days, with 1 document still outstanding."
     assert by["deadline_soon:d"] == f"Deadline {plus(0)}, today, with 3 documents still outstanding."
@@ -106,6 +110,7 @@ def test_the_wording_is_the_same_as_the_prototype() -> None:
     assert by["no_owner:g"] == 'The service is marked "Action required" but no owner is recorded.'
     assert by["monitor_gap:metadata"] == "60%. Abstract."
     assert by["crossref_failed"] == "1 article has a failed DOI deposit."
+    assert by["task_overdue:t1"] == f"Due {plus(-2)}, assigned to Ada Okoro."
     assert alerts.evaluate({**crafted(failed=3)}, POLICY, TODAY)[2]["detail"] == "3 articles have a failed DOI deposit."
 
 

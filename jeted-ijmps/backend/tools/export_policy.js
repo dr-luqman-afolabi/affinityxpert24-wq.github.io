@@ -10,9 +10,9 @@ const J = ctx.window.JETED, seed = J.seed();
 // Roles that exist in the PRD/DB enum but not in the prototype. Deliberately least-privilege; none may decide, publish or see identities.
 // PROPOSED: the University must confirm these (PRD §17). Everything else is generated from the prototype.
 const BACKEND_ROLES = {
-  office: ['queue.view', 'queue.view.all', 'screen', 'message'],
-  production: ['production'],
-  integrity: ['queue.view', 'audit.view']
+  office: ['queue.view', 'queue.view.all', 'screen', 'message', 'tasks.own'],
+  production: ['production', 'tasks.own'],
+  integrity: ['queue.view', 'audit.view', 'tasks.own']
 };
 const MFA_REQUIRED_ROLES = ['editor', 'eic', 'admin', 'office', 'production', 'integrity'];
 const out = {

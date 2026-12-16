@@ -63,9 +63,9 @@
     public: ['public.read'],
     author: ['ms.create', 'ms.track.own', 'ms.withdraw', 'ms.revise', 'file.upload.own', 'proof.approve'],
     reviewer: ['review.respond', 'review.submit', 'ms.view.assigned'],
-    editor: ['queue.view', 'screen', 'invite', 'decide', 'message', 'production', 'identity.reviewer', 'identity.author', 'extend', 'analytics.own', 'audit.assigned'],
-    eic: ['queue.view', 'queue.view.all', 'screen', 'assign', 'invite', 'decide', 'message', 'production', 'publish', 'identity.reviewer', 'identity.author', 'extend', 'override', 'settings', 'analytics', 'audit.view'],
-    admin: ['users.manage', 'settings', 'analytics', 'audit.view', 'breakglass', 'ms.metadata'],
+    editor: ['queue.view', 'screen', 'invite', 'decide', 'message', 'production', 'identity.reviewer', 'identity.author', 'extend', 'analytics.own', 'audit.assigned', 'tasks.own'],
+    eic: ['queue.view', 'queue.view.all', 'screen', 'assign', 'invite', 'decide', 'message', 'production', 'publish', 'identity.reviewer', 'identity.author', 'extend', 'override', 'settings', 'analytics', 'audit.view', 'tasks.manage', 'tasks.own'],
+    admin: ['users.manage', 'settings', 'analytics', 'audit.view', 'breakglass', 'ms.metadata', 'tasks.manage', 'tasks.own'],
     system: ['*']
   };
   J.can = (role, perm) => (PERMS[role] || []).includes(perm) || (PERMS[role] || []).includes('*');
@@ -677,6 +677,49 @@
     });
     return { facts, monitor: J.indexingMonitor(facts), indexes };
   };
+  /* ---------- assigned tasks ----------
+     A corrective action given to one named member of staff, with a due date and a close-out. Closed tasks never change again.
+     An open task past its due date raises an alert (see J.alerts). Everything is audited, with the kind of change and never the text. */
+  const TASK_ROLES = ['editor', 'eic', 'admin'];
+  J.tasks = () => J.state.tasks || (J.state.tasks = []);
+  J.assignable = () => J.state.users.filter(u => TASK_ROLES.includes(u.role) && u.verified);
+  const dayStr = t => new Date(t).toISOString().slice(0, 10);
+  J.taskOverdue = t => t.status === 'open' && !!t.dueOn && t.dueOn < dayStr(J.now());
+  J.openTasksFor = id => J.tasks().filter(t => t.status === 'open' && t.assigneeId === id);
+  const taskBody = (t, note) => 'Task: ' + t.title + (t.detail ? '\n' + t.detail : '') + '\nDue: ' + (t.dueOn || 'no date set') + (note ? '\n' + note : '') + '\n\nOpen the Tasks page in the journal system.\n(Simulated email. No real message is sent.)';
+  const taskFind = id => { const t = J.tasks().find(x => x.id === id); if (!t) throw new Error('There is no such task.'); return t; };
+  const taskCheck = (f, patch) => {
+    if (!patch || 'title' in f) { const v = (f.title || '').trim(); if (v.length < 3 || v.length > 200) throw new Error('The title needs 3 to 200 characters.'); f.title = v; }
+    if ('detail' in f) { f.detail = (f.detail || '').trim(); if (f.detail.length > 2000) throw new Error('The details can be at most 2000 characters.'); }
+    if (!patch || 'assigneeId' in f) { if (!J.assignable().some(u => u.id === f.assigneeId)) throw new Error('Tasks can only be given to active staff of this journal.'); }
+    if ('dueOn' in f && f.dueOn) { if (!/^\d{4}-\d{2}-\d{2}$/.test(f.dueOn)) throw new Error('The due date is not a date.'); if (f.dueOn < dayStr(J.now())) throw new Error('The due date cannot be in the past.'); }
+    if ('subject' in f && f.subject && !J.INDEXES.some(i => i.id === f.subject)) throw new Error("There is no index called '" + f.subject + "'.");
+  };
+  J.createTask = function (f) {
+    J.require('tasks.manage'); const a = J.actor(); f = Object.assign({ detail: '', dueOn: '', subject: '' }, f); taskCheck(f, false);
+    const t = { id: 't' + J.tasks().length + '-' + J.now(), title: f.title, detail: f.detail, assigneeId: f.assigneeId, createdBy: a.id, dueOn: f.dueOn || '', subject: f.subject || '', status: 'open', createdAt: J.now(), closedAt: null, closedBy: null, closingNote: '' };
+    J.tasks().push(t); J.audit('task.create', 'task:' + t.id, 'assignee ' + t.assigneeId + (t.subject ? ', service ' + t.subject : '') + ', due ' + (t.dueOn || 'no date'));
+    J.mail(J.user(t.assigneeId), 'New task for you: ' + t.title, taskBody(t)); return t;
+  };
+  J.updateTask = function (id, patch) {
+    J.require('tasks.manage'); const t = taskFind(id); if (t.status !== 'open') throw new Error('A closed task cannot be changed.');
+    taskCheck(patch, true); const changed = Object.keys(patch).filter(k => patch[k] !== t[k]); const moved = 'assigneeId' in patch && patch.assigneeId !== t.assigneeId;
+    Object.assign(t, patch); J.audit('task.update', 'task:' + t.id, 'changed: ' + changed.sort().join(', ') + (moved ? ' (reassigned)' : ''));
+    if (moved) J.mail(J.user(t.assigneeId), 'Task handed to you: ' + t.title, taskBody(t)); return t;
+  };
+  J.completeTask = function (id, note) {
+    J.require('tasks.own'); const a = J.actor(), t = taskFind(id);
+    if (t.assigneeId !== a.id && !J.can(a.role, 'tasks.manage')) throw new Error('Only the person the task is assigned to, or the Editor-in-Chief, can finish it.');
+    if (t.status !== 'open') throw new Error('This task is already closed.');
+    Object.assign(t, { status: 'done', closedAt: J.now(), closedBy: a.id, closingNote: (note || '').trim() }); J.audit('task.complete', 'task:' + t.id, t.assigneeId === a.id ? 'by the assignee' : 'by a manager');
+    if (t.createdBy !== a.id) J.mail(J.user(t.createdBy), 'Task done: ' + t.title, a.name + ' marked this task done.' + (t.closingNote ? '\nNote: ' + t.closingNote : '') + '\n(Simulated email. No real message is sent.)'); return t;
+  };
+  J.cancelTask = function (id, reason) {
+    J.require('tasks.manage'); const a = J.actor(), t = taskFind(id); if (t.status !== 'open') throw new Error('This task is already closed.');
+    if ((reason || '').trim().length < 3) throw new Error('Say why the task is cancelled.');
+    Object.assign(t, { status: 'cancelled', closedAt: J.now(), closedBy: a.id, closingNote: reason.trim() }); J.audit('task.cancel', 'task:' + t.id, 'cancelled');
+    J.mail(J.user(t.assigneeId), 'Task cancelled: ' + t.title, 'This task was cancelled.\nReason: ' + t.closingNote + '\n(Simulated email. No real message is sent.)'); return t;
+  };
   /* ---------- automated alerts ----------
      Alerts are worked out from the Indexing page's own data (deadlines, tracker status, monitored measures), nothing else. A new alert
      is sent once to the Editor-in-Chief; when it clears and later returns, it is sent again. The rule list is exported to policy.json,
@@ -688,6 +731,7 @@
     { rule: 'no_owner', severity: 'medium', label: 'Nobody is assigned', def: 'A service is marked "Action required" but no owner is recorded.' },
     { rule: 'crossref_failed', severity: 'high', label: 'Crossref deposits have failed', def: 'At least one article has a DOI deposit recorded as failed. Live system only: the prototype has no deposits.', liveOnly: true },
     { rule: 'monitor_gap', severity: 'medium', label: 'A monitored measure is below target', def: 'A measure on the Indexing page (regularity, DOI success, metadata, board, international authors, review turnaround) is in the "gap" state.' },
+    { rule: 'task_overdue', severity: 'medium', label: 'An assigned task is overdue', def: 'An open task is past its due date. The assignee is told as well.' },
     { rule: 'ready_to_apply', severity: 'info', label: 'Every checked requirement is met', def: 'All requirements the system can check for a service are met and no application has been started. A person must still confirm the service\'s own page.' }
   ];
   const ALERT_ORDER = { high: 0, medium: 1, info: 2 };
@@ -709,6 +753,7 @@
       }
       if (x.verdict === 'ready' && ['not_configured', 'configured', 'awaiting_eligibility'].includes(x.status)) add('ready_to_apply', x.id, x.name + ': every checked requirement is met', 'Confirm against the service\'s own page before applying. This is not a promise of acceptance.', x.owner);
     });
+    J.tasks().filter(J.taskOverdue).forEach(t => { const who = J.user(t.assigneeId); add('task_overdue', t.id, 'Task overdue: ' + t.title, 'Due ' + t.dueOn + ', assigned to ' + (who ? who.name : 'someone no longer on the journal') + '.', who ? who.name : ''); });
     rep.monitor.filter(m => m.status === 'gap').forEach(m => add('monitor_gap', m.key, m.label + ' is below target', m.value + '. ' + m.detail, ''));
     return out.sort((a, b) => ALERT_ORDER[a.severity] - ALERT_ORDER[b.severity] || (a.key < b.key ? -1 : 1));
   };
@@ -721,6 +766,7 @@
     const high = fresh.filter(a => a.severity === 'high').length;
     J.mail(eic, 'JETED alerts: ' + fresh.length + ' new' + (high ? ' (' + high + ' high)' : ''), fresh.map(a => '[' + a.severity.toUpperCase() + '] ' + a.title + ': ' + a.detail).join('\n') + '\n\nOpen the Alerts page in the journal system to see them all.\n(Simulated email. No real message is sent.)');
     J.audit('alerts.notified', 'journal', fresh.length + ' new alert(s) sent to the Editor-in-Chief');
+    fresh.filter(x => x.rule === 'task_overdue').forEach(x => { const t = J.tasks().find(y => y.id === x.subject), who = t && J.user(t.assigneeId); if (who) J.mail(who, 'Task overdue: ' + t.title, taskBody(t, 'This task is past its due date.')); });
   };
   /* ---------- quarterly report ----------
      A report for the Editor-in-Chief each quarter (and, in its "management" form, for University management). It uses only what the

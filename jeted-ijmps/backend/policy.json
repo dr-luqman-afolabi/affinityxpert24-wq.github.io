@@ -242,7 +242,8 @@
       "identity.author",
       "extend",
       "analytics.own",
-      "audit.assigned"
+      "audit.assigned",
+      "tasks.own"
     ],
     "eic": [
       "queue.view",
@@ -260,7 +261,9 @@
       "override",
       "settings",
       "analytics",
-      "audit.view"
+      "audit.view",
+      "tasks.manage",
+      "tasks.own"
     ],
     "admin": [
       "users.manage",
@@ -268,7 +271,9 @@
       "analytics",
       "audit.view",
       "breakglass",
-      "ms.metadata"
+      "ms.metadata",
+      "tasks.manage",
+      "tasks.own"
     ],
     "system": [
       "*"
@@ -277,14 +282,17 @@
       "queue.view",
       "queue.view.all",
       "screen",
-      "message"
+      "message",
+      "tasks.own"
     ],
     "production": [
-      "production"
+      "production",
+      "tasks.own"
     ],
     "integrity": [
       "queue.view",
-      "audit.view"
+      "audit.view",
+      "tasks.own"
     ]
   },
   "mfa_required_roles": [
@@ -1561,6 +1569,12 @@
       "severity": "medium",
       "label": "A monitored measure is below target",
       "def": "A measure on the Indexing page (regularity, DOI success, metadata, board, international authors, review turnaround) is in the \"gap\" state."
+    },
+    {
+      "rule": "task_overdue",
+      "severity": "medium",
+      "label": "An assigned task is overdue",
+      "def": "An open task is past its due date. The assignee is told as well."
     },
     {
       "rule": "ready_to_apply",
