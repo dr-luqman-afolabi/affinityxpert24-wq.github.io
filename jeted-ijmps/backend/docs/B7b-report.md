@@ -26,5 +26,5 @@ Problems found and fixed while doing this: the build tried to render the home pa
 * **Typed responses are hand-written** (the OpenAPI file mostly lacks response schemas); a wrong guess shows up only in the end-to-end test or at run time. Improving the contract is the proper fix.
 * No unit or component tests, no mutation checks and no accessibility audit beyond the basics above; no visual design review; **placeholder palette** until University brand assets arrive (decision 9).
 * Public URLs: the article page lives at `/articles/{id}` and its `citation_*` URLs and DOI landing links come from the API (`public_base_url`/`article_url_template`); set both to this app's real origin and path before any DOI is registered.
-* The CI `web` job runs the same script I ran locally but **has never run on GitHub**; the first run is its real test.
+* The CI `web` job runs the same script I ran locally; its first run on GitHub (commit `0f12fd6`) passed, together with the other three jobs.
 * Not verified: IIS/Nginx fronting, a real browser other than Chromium, production build behind HTTPS, Docker.
