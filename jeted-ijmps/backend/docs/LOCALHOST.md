@@ -26,10 +26,11 @@ uvicorn app.main:create_app --factory --host 127.0.0.1 --port 8765
 ```
 * Interactive API explorer (dev only, hidden in production): http://127.0.0.1:8765/api/docs
 * The first admin sign-in forces MFA enrolment (`POST /api/v1/auth/mfa/enroll` returns the TOTP secret).
-* No mail worker exists until B5: verification and reset links are written to the `email_outbox` table (`SELECT to_address, body FROM email_outbox ORDER BY id DESC`).
-* Scripted end-to-end run over real HTTP (register, verify, roles, MFA, submit, upload, screening, assignment, reviewer invitations, decline without login, accept, reports, automatic hand-over, revision, decision, audit):
+* Mail is **queued** by the API and **sent by the worker** (B5). In development the worker writes `.eml` files instead of sending (`JETED_MAIL_TRANSPORT=file`, folder `JETED_MAIL_DIR`). Until the worker has run, verification and reset links are readable in the `email_outbox` table (`SELECT to_address, body FROM email_outbox ORDER BY id DESC`); once sent, the body is wiped.
+* The worker (reminders, invitation expiry, virus re-scans, mail, cleanup): `python -m app.cli worker` (loops until stopped), or `python -m app.cli worker --once` (every job once, e.g. from cron), or `--once --only mail,reminders`. Health: `GET /api/v1/admin/jobs` (EiC/admin).
+* Scripted end-to-end run over real HTTP (register, verify, roles, MFA, submit, upload, screening, assignment, reviewer invitations, decline without login, accept, reports, automatic hand-over, the reminder ladder across worker restarts, tracker, inbox, analytics, public statistics, mail sending and bounces, revision, decision, audit):
 ```bash
 JETED_SMOKE_DB=postgresql://postgres@127.0.0.1:5432/jeted_live JETED_SMOKE_ADMIN_EMAIL=you@example.org \
 JETED_SMOKE_ADMIN_PASSWORD='a-long-passphrase-of-your-own' python tools/live_smoke.py
 ```
-It creates new users each run; use a throw-away database. Reviewer links are read from the e-mail outbox table (no mail worker until B5), and reviewer profiles are seeded in the database (no API until B7).
+It creates new users each run; use a throw-away database. Reviewer links are read from the e-mail outbox table before the worker runs, reviewer profiles are seeded in the database (no API until B7), and the smoke starts real `app.cli worker --once` processes (export the same `JETED_*` variables as the API, including `JETED_DATABASE_URL`).

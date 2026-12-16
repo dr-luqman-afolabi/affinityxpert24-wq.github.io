@@ -61,6 +61,24 @@ services:
     depends_on:
       migrate: {condition: service_completed_successfully}
 
+  worker:                      # B5: the only process that sends mail or acts on the clock (reminders, expiry, rescans, cleanup)
+    build: .
+    command: ["python", "-m", "app.cli", "worker"]
+    environment:
+      JETED_ENV: dev
+      JETED_DATABASE_URL: postgresql+psycopg://jeted_app:${JETED_APP_DB_PASSWORD}@postgres:5432/jeted
+      JETED_SCANNER: clamd
+      JETED_CLAMD_HOST: clamav
+      JETED_STORAGE_ROOT: /data/objects
+      JETED_MAIL_TRANSPORT: smtp         # dev: Mailpit catches everything (http://127.0.0.1:8025)
+      JETED_SMTP_HOST: mailpit
+      JETED_SMTP_PORT: "1025"
+      JETED_SMTP_STARTTLS: "false"
+    volumes: ["objects:/data/objects"]
+    depends_on:
+      migrate: {condition: service_completed_successfully}
+      mailpit: {condition: service_started}
+
 volumes:
   pgdata:
   miniodata:

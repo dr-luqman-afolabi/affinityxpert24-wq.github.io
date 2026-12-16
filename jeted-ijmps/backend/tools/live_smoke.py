@@ -5,7 +5,8 @@ Prerequisites (see docs/LOCALHOST.md): migrated database, journal + admin create
     JETED_SMOKE_BASE=http://127.0.0.1:8765 JETED_SMOKE_DB=postgresql://postgres@127.0.0.1:54329/jeted_live \
     JETED_SMOKE_ADMIN_EMAIL=... JETED_SMOKE_ADMIN_PASSWORD=... python tools/live_smoke.py
 
-Emailed links are read from the email_outbox table (there is no mail worker until B5). Run from the backend directory.
+Emailed links are read from the email_outbox table BEFORE the worker runs (the worker blanks bodies once sent). The worker is
+started as a real separate process (`python -m app.cli worker --once`), so export the same JETED_* settings the API uses. Run from the backend directory.
 Reviewer invitation links are read from the same table; everything else (invite, decline without login, accept, reports) is HTTP.
 """
 
@@ -13,7 +14,9 @@ from __future__ import annotations
 
 import os
 import re
+import subprocess
 import sys
+import tempfile
 import uuid
 from pathlib import Path
 from typing import Any
@@ -107,6 +110,30 @@ def review_token(db: psycopg.Connection, email: str) -> str:
     m = re.search(r"token=([\w\-]+)", row[0])
     assert m
     return m.group(1)
+
+
+MAIL_DIR = tempfile.mkdtemp(prefix="jeted-smoke-mail-")
+
+
+def run_worker(*extra: str) -> dict[str, object]:
+    """A fresh OS process each time = a worker restart. Returns what the CLI printed."""
+    done = subprocess.run(
+        [sys.executable, "-m", "app.cli", "worker", "--once", *extra],
+        capture_output=True,
+        check=False,
+        text=True,
+        env={**os.environ, "JETED_MAIL_DIR": MAIL_DIR, "JETED_MAIL_TRANSPORT": "file"},
+        cwd=Path(__file__).resolve().parent.parent,
+        timeout=120,
+    )
+    assert done.returncode == 0, done.stderr[-600:]
+    import ast
+
+    return ast.literal_eval(done.stdout.strip().splitlines()[-1])  # type: ignore[no-any-return]
+
+
+def inbox_texts(sess: Session) -> list[str]:
+    return [i["text"] for i in sess.get("/notifications", params={"limit": 100}).json()["items"]]
 
 
 def state(db: psycopg.Connection, ms: str) -> str:
@@ -355,6 +382,28 @@ def main() -> int:
         "Reviewer 1" not in author.get(f"/manuscripts/{ms}").text,
         "author sees no reviewer comments before the editor decides",
     )
+
+    print("4c. Deadline ladder by a real worker process (one stage deadline set to 0 days so it is due now)")
+    db.execute("UPDATE journals SET settings = jsonb_set(settings, '{deadlines}', '{\"decision\": 0}')")
+    before = len([t for t in inbox_texts(ed) if t.startswith("Due today:")])
+    first = run_worker("--only", "reminders")
+    check(
+        first["reminders"] == {"reminders": 1, "skipped": 1, "errors": 0},
+        "worker run 1: one reminder sent, earlier step skipped",
+        first,
+    )
+    for n in (2, 3):  # each is a brand-new process: a restart
+        again = run_worker("--only", "reminders")
+        check(again["reminders"]["reminders"] == 0, f"worker run {n} (restart): nothing is sent again", again)
+    got = [t for t in inbox_texts(ed) if t.startswith("Due today:")]
+    check(
+        len(got) == before + 1 and "Final editorial decision" in got[0],
+        "handling editor has exactly one 'Due today' reminder in-app",
+    )
+    check(
+        not any("Due today" in t for t in inbox_texts(author)), "the author is told nothing about the editor's deadline"
+    )
+    db.execute("UPDATE journals SET settings = settings - 'deadlines'")
     r = ed.post(
         f"/manuscripts/{ms}/decision",
         json={"type": "minor", "letter": "Please address the reviewers' comments on the sampling frame."},
@@ -392,6 +441,72 @@ def main() -> int:
     r = author.post(f"/manuscripts/{ms}/messages", json={"body": "Thank you. When will proofs arrive?"})
     check(r.status_code == 201, "author writes to the editorial office", r.text[:120])
     check(len(ed.get(f"/manuscripts/{ms}/messages").json()) >= 1, "editor sees the message")
+
+    print("6. B5: tracker, inbox, analytics, public statistics, mail worker, bounces")
+    t = author.get(f"/manuscripts/{ms}/tracker")
+    check(t.status_code == 200 and len(t.json()["steps"]) == 7, "author's seven-step tracker", t.text[:120])
+    check(
+        all(x not in t.text for x in (emails["rev1"], emails["rev2"], "Dr Ruth Kamau", "Dr Samuel Okello")),
+        "tracker names no reviewer",
+    )
+    n = author.get("/notifications").json()
+    check(n["unread"] > 0 and len(n["items"]) > 0, "author's inbox has notifications", n["unread"])
+    check(author.post(f"/notifications/{n['items'][0]['id']}/read").status_code == 200, "author marks one read")
+    check(
+        other.post(f"/notifications/{n['items'][0]['id']}/read").status_code == 404,
+        "someone else's notification is a 404",
+    )
+    ps = httpx.get(BASE + "/api/v1/public/stats", timeout=30)
+    check(
+        ps.status_code == 200 and ps.json()["minimum_cell_size"] == 5 and ps.json()["submissions"]["total"] is None,
+        "public statistics: a single manuscript is a small cell, so the total is withheld",
+        ps.text[:200],
+    )
+    check(
+        ps.json()["acceptance_rate"] is None and "Digital adoption" not in ps.text, "public stats: no rate, no titles"
+    )
+    check(eic.get("/analytics/summary").json()["scope"] == "journal", "EiC analytics: whole journal")
+    check(ed.get("/analytics/summary").json()["scope"] == "own", "editor analytics: own manuscripts only")
+    check(author.get("/analytics/summary").status_code == 403, "author cannot read analytics")
+    queued = db.execute("SELECT count(*) FROM email_outbox WHERE status = 'queued'").fetchone()[0]  # type: ignore[index]
+    check(queued > 0, f"mail is queued, not sent, by the API ({queued} waiting)")
+    sent = run_worker("--only", "mail")["mail"]
+    check(sent["sent"] > 0 and sent["failed"] == 0, "mail worker sends the queue", sent)  # type: ignore[index]
+    left = db.execute("SELECT count(*) FROM email_outbox WHERE status = 'sent' AND body <> ''").fetchone()[0]  # type: ignore[index]
+    check(left == 0, "every sent message has its body wiped (one-time links do not linger)")
+    eml = list(Path(MAIL_DIR).glob("*.eml"))
+    check(
+        len(eml) == sent["sent"] and all(b"Auto-Submitted" in f.read_bytes() for f in eml),
+        f"{len(eml)} .eml files written",
+        len(eml),
+    )  # type: ignore[index]
+    check(run_worker("--only", "mail")["mail"]["sent"] == 0, "a second worker run sends nothing twice")  # type: ignore[index]
+    one = db.execute("SELECT id, to_user_id FROM email_outbox WHERE status = 'sent' ORDER BY id LIMIT 1").fetchone()
+    bounce = subprocess.run(
+        [sys.executable, "-m", "app.cli", "record-bounce", "--id", str(one[0])],  # type: ignore[index]
+        capture_output=True,
+        check=False,
+        text=True,
+        env=os.environ,
+        cwd=Path(__file__).resolve().parent.parent,
+        timeout=60,
+    )
+    check(
+        bounce.returncode == 0 and "recorded" in bounce.stdout,
+        "bounce recorded from the CLI",
+        bounce.stdout + bounce.stderr[-200:],
+    )
+    check(
+        db.execute("SELECT email_bounced_at IS NOT NULL FROM users WHERE id = %s", (one[1],)).fetchone()[0],  # type: ignore[index]
+        "the bounced address is suppressed",
+    )
+    jobs = adm.get("/admin/jobs")
+    check(
+        jobs.status_code == 200 and jobs.json()["worker"]["alive"] is True and jobs.json()["mail"]["bounced"] >= 1,
+        "admin sees a live worker and the bounce",
+        jobs.text[:200],
+    )
+    check(author.get("/admin/jobs").status_code == 403, "author cannot see worker health")
 
     print("5. Audit trail")
     r = adm.get("/admin/audit")

@@ -36,9 +36,9 @@ def test_every_operation_declares_roles_from_the_policy() -> None:
 
 def test_every_mutating_operation_is_audited() -> None:
     for m, p, op in OPS:
-        if m != "get" and not op.get(
-            "x-read-only"
-        ):  # x-read-only: a POST that changes nothing (keeps a secret out of the URL)
+        if m != "get" and not (
+            op.get("x-read-only") or op.get("x-audit-exempt")
+        ):  # x-read-only: a POST that changes nothing; x-audit-exempt: a stated reason (caller's own inbox state)
             assert op.get("x-audit"), f"{m.upper()} {p} is mutating but has no x-audit"
 
 

@@ -72,6 +72,47 @@ def create_journal(settings: Settings, *, code: str, name: str) -> str:
     return str(jid)
 
 
+def run_worker(once: bool, only: str | None) -> int:
+    import logging
+
+    from app.mailtransport import make_transport
+    from app.policy import get_policy
+    from app.scan import make_scanner
+    from app.storage import make_storage
+    from app.worker import Worker
+
+    logging.basicConfig(level=logging.INFO, format="%(asctime)s %(name)s %(message)s")
+    settings = get_settings()
+    worker = Worker(
+        make_engine(settings),
+        settings,
+        get_policy(),
+        make_transport(settings),
+        make_storage(settings),
+        make_scanner(settings),
+    )
+    if once:
+        print(worker.tick(only=set(only.split(",")) if only else None, force=True))
+        return 0
+    worker.run_forever()
+    return 0
+
+
+def run_bounce_command(args: argparse.Namespace) -> int:
+    from app.worker import clear_bounce, record_bounce
+
+    with make_engine(get_settings()).begin() as conn:
+        if args.cmd == "clear-bounce":
+            ok = clear_bounce(conn, args.email)
+            print("suppression lifted" if ok else "no suppressed address by that name")
+        else:
+            if args.id is None and not args.provider_message_id:
+                raise SystemExit("give --id or --provider-message-id")
+            ok = record_bounce(conn, outbox_id=args.id, provider_message_id=args.provider_message_id)
+            print("recorded" if ok else "nothing to record (unknown message or already bounced)")
+    return 0 if ok else 1
+
+
 def main(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser(prog="jeted")
     sub = ap.add_subparsers(dest="cmd", required=True)
@@ -82,7 +123,19 @@ def main(argv: list[str] | None = None) -> int:
     c.add_argument("--email", required=True)
     c.add_argument("--name", required=True)
     c.add_argument("--affiliation", default="University of Kigali")
+    w = sub.add_parser("worker", help="run the background worker (mail, reminders, expiry, rescan, cleanup)")
+    w.add_argument("--once", action="store_true", help="run every job once and exit (for cron / a systemd timer)")
+    w.add_argument("--only", help="comma-separated subset of: mail,reminders,expiry,rescan,cleanup")
+    b = sub.add_parser("record-bounce", help="mark a queued/sent message as bounced (until a provider webhook exists)")
+    b.add_argument("--id", type=int, help="email_outbox id")
+    b.add_argument("--provider-message-id")
+    cb = sub.add_parser("clear-bounce", help="the address works again: lift the mail suppression")
+    cb.add_argument("--email", required=True)
     args = ap.parse_args(argv)
+    if args.cmd == "worker":
+        return run_worker(args.once, args.only)
+    if args.cmd in ("record-bounce", "clear-bounce"):
+        return run_bounce_command(args)
     if args.cmd == "create-journal":
         print("created journal", create_journal(get_settings(), code=args.code, name=args.name))
         return 0

@@ -173,8 +173,8 @@ paths:
   /manuscripts/{id}/tracker:
     parameters: [ { $ref: '#/components/parameters/Id' } ]
     get:
-      summary: Seven-step tracker with timestamps, owner and due date (no reviewer identities)
-      x-roles: [author, editor, eic]
+      summary: Seven-step tracker with timestamps, next action and review progress (counts only; never a reviewer's identity or per-reviewer date)
+      x-roles: [author, editor, eic, office, integrity]
       responses: { '200': { description: Tracker, content: { application/json: { schema: { $ref: '#/components/schemas/Tracker' } } } } }
   /manuscripts/{id}/withdraw:
     parameters: [ { $ref: '#/components/parameters/Id' } ]
@@ -412,12 +412,12 @@ paths:
       responses: { '200': { description: Article created; DOI deposit queued } }
   /analytics/summary:
     get:
-      summary: Operational analytics
+      summary: Operational analytics, exact numbers, scoped (editor - own manuscripts; EiC and administrator - the journal). No titles, authors or reviewer names.
       x-roles: [editor, eic, admin]
       responses: { '200': { description: Aggregates } }
   /public/stats:
     get:
-      summary: Public aggregates with small-cell suppression (n<5 suppressed)
+      summary: Public aggregates with small-cell suppression (counts below 5 withheld; rates and medians only when every count behind them is at least 5; complementary suppression stops a hidden cell being recovered from a total)
       security: []
       x-roles: [public]
       responses: { '200': { description: Stats } }
@@ -427,6 +427,33 @@ paths:
       security: []
       x-roles: [public]
       responses: { '200': { description: Page of articles } }
+  /notifications:
+    get:
+      summary: The caller's own in-app notifications (newest first; unread count included)
+      x-roles: [author, reviewer, editor, eic, office, production, admin, integrity]
+      parameters:
+        - { name: unread, in: query, schema: { type: boolean, default: false } }
+        - { name: limit, in: query, schema: { type: integer, minimum: 1, maximum: 100, default: 30 } }
+        - { name: before, in: query, schema: { type: integer, minimum: 1 } }
+      responses: { '200': { description: Page of notifications } }
+  /notifications/read-all:
+    post:
+      summary: Mark all of the caller's notifications read
+      x-roles: [author, reviewer, editor, eic, office, production, admin, integrity]
+      x-audit-exempt: Personal inbox state of the caller only; no editorial, identity or permission effect.
+      responses: { '200': { description: Number marked } }
+  /notifications/{nid}/read:
+    parameters: [ { name: nid, in: path, required: true, schema: { type: integer } } ]
+    post:
+      summary: Mark one of the caller's notifications read (someone else's is a 404)
+      x-roles: [author, reviewer, editor, eic, office, production, admin, integrity]
+      x-audit-exempt: Personal inbox state of the caller only; no editorial, identity or permission effect.
+      responses: { '200': { description: Marked }, '404': { $ref: '#/components/responses/Problem' } }
+  /admin/jobs:
+    get:
+      summary: Worker heartbeat, mail queue counts and the most recent job runs (no personal data)
+      x-roles: [eic, admin]
+      responses: { '200': { description: Worker and queue status } }
   /admin/settings/deadlines:
     put:
       summary: Configure deadlines (EiC)

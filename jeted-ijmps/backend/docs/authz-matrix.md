@@ -7,6 +7,7 @@ A blank cell means **denied** (deny by default). Roles marked † are planned an
 |---|---|---|---|---|---|---|---|---|---|---|---|---|
 | GET | `/admin/audit` | ✔ |  |  | ✔ | ✔ |  |  |  |  |  | read |
 | POST | `/admin/break-glass` | ✔ |  |  |  |  |  |  |  |  |  | yes |
+| GET | `/admin/jobs` | ✔ |  |  | ✔ |  |  |  |  |  |  | read |
 | PUT | `/admin/settings/deadlines` | ✔ |  |  | ✔ |  |  |  |  |  |  | yes |
 | PUT | `/admin/users/{user_id}/roles` | ✔ |  |  |  |  |  |  |  |  |  | yes |
 | GET | `/analytics/summary` | ✔ |  | ✔ | ✔ |  |  |  |  |  |  | read |
@@ -50,10 +51,13 @@ A blank cell means **denied** (deny by default). Roles marked † are planned an
 | POST | `/manuscripts/{id}/screening` |  |  | ✔ | ✔ |  | ✔ |  |  |  |  | yes |
 | POST | `/manuscripts/{id}/submit` |  | ✔ |  |  |  |  |  |  |  |  | yes |
 | POST | `/manuscripts/{id}/to-decision` |  |  | ✔ | ✔ |  |  |  |  |  |  | yes |
-| GET | `/manuscripts/{id}/tracker` |  | ✔ | ✔ | ✔ |  |  |  |  |  |  | read |
+| GET | `/manuscripts/{id}/tracker` |  | ✔ | ✔ | ✔ | ✔ | ✔ |  |  |  |  | read |
 | POST | `/manuscripts/{id}/withdraw` |  | ✔ |  |  |  |  |  |  |  |  | yes |
 | GET | `/me` | ✔ | ✔ | ✔ | ✔ | ✔ | ✔ | ✔ |  | ✔ |  | read |
 | GET | `/meta` |  |  |  |  |  |  |  | ✔ |  |  | read |
+| GET | `/notifications` | ✔ | ✔ | ✔ | ✔ | ✔ | ✔ | ✔ |  | ✔ |  | read |
+| POST | `/notifications/read-all` | ✔ | ✔ | ✔ | ✔ | ✔ | ✔ | ✔ |  | ✔ |  | own inbox |
+| POST | `/notifications/{nid}/read` | ✔ | ✔ | ✔ | ✔ | ✔ | ✔ | ✔ |  | ✔ |  | own inbox |
 | GET | `/public/articles` |  |  |  |  |  |  |  | ✔ |  |  | read |
 | GET | `/public/stats` |  |  |  |  |  |  |  | ✔ |  |  | read |
 | GET | `/reviews/assignments` |  |  |  |  |  |  |  |  | ✔ |  | read |

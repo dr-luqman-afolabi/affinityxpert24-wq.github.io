@@ -576,7 +576,12 @@ def test_hardened_environments_refuse_dev_secrets() -> None:
         Settings(env="production", secret_key="s" * 40)
     with pytest.raises(ValueError, match="COOKIE_SECURE"):
         Settings(env="staging", secret_key="s" * 40, mfa_key=good_key, cookie_secure=False)
-    assert Settings(env="production", secret_key="s" * 40, mfa_key=good_key).cookie_secure is True
+    with pytest.raises(ValueError, match="SMTP"):
+        Settings(env="production", secret_key="s" * 40, mfa_key=good_key)
+    ok = Settings(
+        env="production", secret_key="s" * 40, mfa_key=good_key, mail_transport="smtp", smtp_host="mail.example.org"
+    )
+    assert ok.cookie_secure is True
 
 
 def test_cli_create_user_makes_a_verified_admin_and_rejects_weak_passwords(

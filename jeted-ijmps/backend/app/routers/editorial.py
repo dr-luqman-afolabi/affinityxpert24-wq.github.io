@@ -651,7 +651,10 @@ def send_message(
 
 
 # ------------------------------------------------------------------ deadlines and extensions
-def due_items(conn: Connection, row: Any, base_days: dict[str, int]) -> list[dict[str, Any]]:
+def due_items(
+    conn: Connection, row: Any, base_days: dict[str, int], now: datetime | None = None
+) -> list[dict[str, Any]]:
+    now = now or datetime.now(UTC)
     ext = {
         r.item_key: int(r.total)
         for r in conn.execute(
@@ -677,7 +680,7 @@ def due_items(conn: Connection, row: Any, base_days: dict[str, int]) -> list[dic
                 "days": total,
                 "extension_days": ext.get(key, 0),
                 "due_at": due,
-                "overdue": datetime.now(UTC) > due,
+                "overdue": now > due,
             }
         )
 

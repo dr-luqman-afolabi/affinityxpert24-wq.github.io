@@ -31,6 +31,17 @@ class Settings(BaseSettings):
     cookie_secure: bool = True
     email_token_hours: int = 24
 
+    # outgoing mail (the worker sends; request handlers only queue)
+    mail_transport: str = "file"  # smtp | file (file = dev only: writes .eml files, sends nothing)
+    mail_dir: str = "./var/mail"
+    smtp_host: str = ""
+    smtp_port: int = 587
+    smtp_user: str = ""
+    smtp_password: str = ""  # from the secret manager, never from git
+    smtp_starttls: bool = True
+    mail_max_attempts: int = 5
+    worker_interval_seconds: int = 30
+
     # file storage and malware scanning (fail closed: an unscanned file is never served or shown to reviewers)
     storage_backend: str = "local"  # local | s3
     storage_root: str = "./var/storage"  # local backend only
@@ -70,6 +81,8 @@ class Settings(BaseSettings):
                 )
             if not self.cookie_secure:
                 raise ValueError("JETED_COOKIE_SECURE cannot be disabled in staging/production")
+            if self.mail_transport != "smtp" or not self.smtp_host:
+                raise ValueError("JETED_MAIL_TRANSPORT=smtp and JETED_SMTP_HOST are required in staging/production")
         return self
 
 

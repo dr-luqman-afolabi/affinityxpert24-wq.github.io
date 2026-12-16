@@ -174,7 +174,9 @@ def _notify_handler(conn: Connection, ms: Any, message: str, *, email_subject: s
             )
 
 
-def reconcile(conn: Connection, policy: Policy, manuscript_id: uuid.UUID, ip: str | None = None) -> None:
+def reconcile(
+    conn: Connection, policy: Policy, manuscript_id: uuid.UUID, ip: str | None = None, now: datetime | None = None
+) -> None:
     """Sweep expired invitations, then perform the mechanical hand-overs the policy allows. Idempotent.
 
     The caller already holds the manuscript lock. REVIEWERS_INVITED -> IN_REVIEW when two reviewers are confirmed (or nobody is
@@ -189,9 +191,9 @@ def reconcile(conn: Connection, policy: Policy, manuscript_id: uuid.UUID, ip: st
     expired = conn.execute(
         text(
             "UPDATE review_assignments SET status = 'expired' WHERE manuscript_id = :m AND round = :r "
-            "AND status = 'invited' AND invite_expires_at <= now() RETURNING id"
+            "AND status = 'invited' AND invite_expires_at <= COALESCE(:now, now()) RETURNING id"
         ),
-        {"m": manuscript_id, "r": ms.round},
+        {"m": manuscript_id, "r": ms.round, "now": now},
     ).all()
     if expired:
         ids = [e.id for e in expired]

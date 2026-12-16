@@ -12,7 +12,16 @@ from app.main import create_app
 
 
 def client(env: str = "test", url: str | None = None) -> TestClient:
-    extra = {"secret_key": "s" * 40, "mfa_key": base64.b64encode(b"k" * 32).decode()} if env == "production" else {}
+    extra = (
+        {
+            "secret_key": "s" * 40,
+            "mfa_key": base64.b64encode(b"k" * 32).decode(),
+            "mail_transport": "smtp",
+            "smtp_host": "mail.example.org",
+        }
+        if env == "production"
+        else {}
+    )
     s = Settings(env=env, database_url=url or "postgresql+psycopg://x@127.0.0.1:1/none", **extra)
     return TestClient(create_app(s))
 
