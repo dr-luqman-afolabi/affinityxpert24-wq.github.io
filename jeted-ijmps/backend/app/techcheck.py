@@ -1,7 +1,7 @@
 """Automated technical checks (mirrors the prototype's autoTechCheck). They HOLD a submission for a human; they never reject.
 
-Honest limits: similarity screening and journal-scope checking are NOT implemented in the backend yet and are reported as
-`pass: null` (not run), never as passed.
+Honest limits: similarity screening is NOT implemented in the backend yet and is reported as `pass: null` (not run), never as
+passed. The scope check is an advisory keyword hint (also `pass: null`): it never holds a submission.
 """
 
 from __future__ import annotations
@@ -14,6 +14,7 @@ from typing import Any
 
 from sqlalchemy import Connection, text
 
+from app.ai import ai_settings, scope_hint
 from app.anonymise import body_text_hits, find_identity_leaks
 from app.policy import Policy
 from app.storage import Storage
@@ -102,10 +103,24 @@ def run(conn: Connection, policy: Policy, storage: Storage, manuscript_id: uuid.
         elif hits:
             detail = "possible author identity in the body text: " + ", ".join(hits[:4])
         add("Anonymisation (metadata and basic text check)", not (leaks or hits), detail)
-    add(
+    ms_row = conn.execute(
+        text(
+            "SELECT m.title, m.abstract, m.keywords, m.subject, j.settings FROM manuscripts m JOIN journals j ON j.id = m.journal_id WHERE m.id = :m"
+        ),
+        {"m": manuscript_id},
+    ).one()
+    hint = scope_hint(
+        ms_row.title or "",
+        ms_row.abstract or "",
+        ms_row.keywords or [],
+        ms_row.subject,
+        ai_settings(ms_row.settings)["scopeTerms"],
+    )
+    add(  # advisory: never holds a submission (pass stays null); the editor judges scope
         "Within journal scope (keyword check, advisory)",
         None,
-        "NOT RUN — the scope check is not implemented in the backend yet; the editor judges scope",
+        ("Advisory: few scope terms matched" if hint["flag"] else "Advisory: matched " + ", ".join(hint["hits"][:6]))
+        + " — the editor judges scope",
     )
     add(
         "Similarity screening",

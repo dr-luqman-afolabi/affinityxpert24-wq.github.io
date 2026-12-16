@@ -11,10 +11,12 @@ from sqlalchemy import text
 from sqlalchemy.exc import SQLAlchemyError
 
 from app import errors
+from app.ai import CrossrefLookup
 from app.config import Settings, get_settings
 from app.db import make_engine
 from app.policy import Policy, get_policy
 from app.routers import admin as admin_router
+from app.routers import ai as ai_router
 from app.routers import auth as auth_router
 from app.routers import editorial as editorial_router
 from app.routers import insight as insight_router
@@ -53,6 +55,9 @@ def create_app(
     app.state.engine, app.state.settings, app.state.policy = engine, settings, policy
     app.state.storage = storage or make_storage(settings)
     app.state.scanner = scanner or make_scanner(settings)
+    app.state.crossref = CrossrefLookup(
+        settings.mail_from
+    )  # used only when both the deployment and the journal allow lookups
     errors.install(app)
     app.include_router(auth_router.router, prefix="/api/v1")
     app.include_router(admin_router.router, prefix="/api/v1")
@@ -61,6 +66,7 @@ def create_app(
     app.include_router(reviews_router.router, prefix="/api/v1")
     app.include_router(insight_router.router, prefix="/api/v1")
     app.include_router(production_router.router, prefix="/api/v1")
+    app.include_router(ai_router.router, prefix="/api/v1")
     app.include_router(public_router.router, prefix="/api/v1")
 
     @app.middleware("http")

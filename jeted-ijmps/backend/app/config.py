@@ -18,6 +18,7 @@ class Settings(BaseSettings):
     policy_path: str | None = None  # defaults to backend/policy.json
     default_journal: str = "JETED"
     public_base_url: str = "http://localhost:8000"  # used in emailed links
+    ai_external_allowed: bool = False  # deployment kill-switch: DOI-registry lookups (identifiers only) may leave the system; the journal must also enable them
     article_url_template: str = "{base}/api/v1/public/articles/{id}/html"  # canonical landing page (DOIs and Scholar point here); {base}=public_base_url
     mail_from: str = "JETED@uok.ac.rw"  # sender / reply-to for system email (the journal's editorial office)
 

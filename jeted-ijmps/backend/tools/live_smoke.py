@@ -651,6 +651,51 @@ def main() -> int:
         "the last two transitions (SCHEDULED, PUBLISHED) were made by the automation, audited",
     )
 
+    print("8. B7a: advisory AI helpers (local), the human decision, and the external-lookup switches")
+    sh = ed.req("POST", f"/manuscripts/{ms}/ai/scope-hint")
+    check(
+        sh.status_code == 200 and sh.json()["advisory"] is True and "enterprise" in sh.json()["hits"],
+        "scope hint is advisory and names the matched terms",
+        sh.text[:160],
+    )
+    check(author.req("POST", f"/manuscripts/{ms}/ai/scope-hint").status_code in (403, 404), "an author cannot call it")
+    rc = ed.req("POST", f"/manuscripts/{ms}/ai/reference-check", json={})
+    check(
+        rc.status_code == 200 and rc.json()["external"] is False and rc.json()["looked_up"] == 0,
+        "reference check reads the manuscript locally (no lookup)",
+        rc.text[:160],
+    )
+    lk = ed.req("POST", f"/manuscripts/{ms}/ai/reference-check", json={"lookup": True})
+    check(
+        lk.status_code == 409 and lk.json()["code"] == "external_lookup_off",
+        "registry lookup is refused while the deployment and journal switches are off",
+    )
+    check(
+        eic.req("PUT", "/admin/settings/ai", json={"reference_lookup": True}).json()["external_lookup_effective"]
+        is False,
+        "the journal switch alone does not enable lookups (deployment switch is off)",
+    )
+    inv = sh.json()["invocation_id"]
+    check(
+        ed.req("POST", f"/ai/invocations/{inv}/decision", json={"accepted": True}).status_code == 200
+        and ed.req("POST", f"/ai/invocations/{inv}/decision", json={"accepted": False}).status_code == 409,
+        "the editor records the decision once",
+    )
+    hist = ed.req("GET", f"/manuscripts/{ms}/ai/history").json()["items"]
+    check(
+        {h["purpose"] for h in hist} >= {"scope_hint", "reference_check"} and not any(h["external"] for h in hist),
+        "history lists every call; none was external",
+    )
+    check(
+        db.execute("SELECT count(*) FROM ai_invocations WHERE external").fetchone()[0] == 0,
+        "no external AI call was ever made or logged in this run",
+    )
+    try:
+        db.execute("UPDATE ai_invocations SET purpose = 'x' WHERE id = %s", (inv,))
+        check(False, "the log cannot be rewritten")
+    except psycopg.Error:
+        check(True, "the log cannot be rewritten (even by the database owner)")
+
     print("5. Audit trail")
     r = adm.get("/admin/audit")
     check(r.status_code == 200, "admin can read the audit log", r.text[:120])

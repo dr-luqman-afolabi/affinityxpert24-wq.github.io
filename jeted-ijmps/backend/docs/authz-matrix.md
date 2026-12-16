@@ -11,10 +11,13 @@ A blank cell means **denied** (deny by default). Roles marked † are planned an
 | GET | `/admin/doi-deposits/{deposit_id}/xml` | ✔ |  |  | ✔ |  |  |  |  |  | read |
 | POST | `/admin/doi/assign-pending` | ✔ |  |  | ✔ |  |  |  |  |  | yes |
 | GET | `/admin/jobs` | ✔ |  |  | ✔ |  |  |  |  |  | read |
+| GET | `/admin/settings/ai` | ✔ |  |  | ✔ |  |  |  |  |  | read |
+| PUT | `/admin/settings/ai` | ✔ |  |  | ✔ |  |  |  |  |  | yes |
 | PUT | `/admin/settings/deadlines` | ✔ |  |  | ✔ |  |  |  |  |  | yes |
 | GET | `/admin/settings/publication` | ✔ |  |  | ✔ |  |  |  |  |  | read |
 | PUT | `/admin/settings/publication` | ✔ |  |  | ✔ |  |  |  |  |  | yes |
 | PUT | `/admin/users/{user_id}/roles` | ✔ |  |  |  |  |  |  |  |  | yes |
+| POST | `/ai/invocations/{invocation_id}/decision` |  |  | ✔ | ✔ |  |  |  |  |  | yes |
 | GET | `/analytics/summary` | ✔ |  | ✔ | ✔ |  |  |  |  |  | read |
 | POST | `/auth/login` |  |  |  |  |  |  |  | ✔ |  | yes |
 | POST | `/auth/logout` | ✔ | ✔ | ✔ | ✔ | ✔ | ✔ | ✔ |  | ✔ | yes |
@@ -36,6 +39,9 @@ A blank cell means **denied** (deny by default). Roles marked † are planned an
 | POST | `/manuscripts` |  | ✔ |  |  |  |  |  |  |  | yes |
 | GET | `/manuscripts/{id}` | ✔ | ✔ | ✔ | ✔ | ✔ | ✔ |  |  |  | read |
 | PATCH | `/manuscripts/{id}` |  | ✔ |  |  |  |  |  |  |  | yes |
+| GET | `/manuscripts/{id}/ai/history` |  |  | ✔ | ✔ |  |  |  |  |  | read |
+| POST | `/manuscripts/{id}/ai/reference-check` |  |  | ✔ | ✔ |  |  |  |  |  | yes |
+| POST | `/manuscripts/{id}/ai/scope-hint` |  |  | ✔ | ✔ |  |  |  |  |  | yes |
 | POST | `/manuscripts/{id}/assign-editor` |  |  |  | ✔ |  |  |  |  |  | yes |
 | PUT | `/manuscripts/{id}/authors` |  | ✔ |  |  |  |  |  |  |  | yes |
 | GET | `/manuscripts/{id}/deadlines` |  | ✔ | ✔ | ✔ | ✔ | ✔ |  |  |  | read |

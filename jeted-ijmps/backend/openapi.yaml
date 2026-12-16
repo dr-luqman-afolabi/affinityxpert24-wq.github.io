@@ -556,6 +556,45 @@ paths:
       x-roles: [eic, admin]
       x-audit: settings.publication
       responses: { '200': { description: Saved }, '409': { $ref: '#/components/responses/Problem' }, '422': { $ref: '#/components/responses/Problem' } }
+  /manuscripts/{id}/ai/scope-hint:
+    parameters: [ { $ref: '#/components/parameters/Id' } ]
+    post:
+      summary: Advisory scope hint — which journal scope terms the title, abstract and keywords mention (local rule; logged; never holds or rejects a submission)
+      x-roles: [editor, eic]
+      x-audit: ai.invoke
+      responses: { '200': { description: 'Hits, flag and the invocation id' }, '404': { $ref: '#/components/responses/Problem' } }
+  /manuscripts/{id}/ai/reference-check:
+    parameters: [ { $ref: '#/components/parameters/Id' } ]
+    post:
+      summary: Find the DOIs in the manuscript and check syntax and repeats; with lookup=true also ask the public DOI registry (identifiers only; needs the deployment AND the journal switch)
+      x-roles: [editor, eic]
+      x-audit: ai.invoke
+      requestBody: { required: true, content: { application/json: { schema: { type: object, additionalProperties: false, properties: { lookup: { type: boolean, default: false } } } } } }
+      responses: { '200': { description: 'DOIs with their status' }, '409': { $ref: '#/components/responses/Problem' }, '422': { $ref: '#/components/responses/Problem' } }
+  /manuscripts/{id}/ai/history:
+    parameters: [ { $ref: '#/components/parameters/Id' } ]
+    get:
+      summary: The AI log for this manuscript, with each human decision
+      x-roles: [editor, eic]
+      responses: { '200': { description: Log entries } }
+  /ai/invocations/{invocation_id}/decision:
+    parameters: [ { name: invocation_id, in: path, required: true, schema: { type: integer } } ]
+    post:
+      summary: Record, once, whether the human used the AI hint
+      x-roles: [editor, eic]
+      x-audit: ai.decide
+      requestBody: { required: true, content: { application/json: { schema: { type: object, required: [accepted], additionalProperties: false, properties: { accepted: { type: boolean } } } } } }
+      responses: { '200': { description: Recorded }, '409': { $ref: '#/components/responses/Problem' } }
+  /admin/settings/ai:
+    get:
+      summary: The journal's AI switches and scope terms
+      x-roles: [eic, admin]
+      responses: { '200': { description: Settings } }
+    put:
+      summary: Switch DOI-registry lookups on or off for the journal (the deployment must also allow them) and set the scope terms
+      x-roles: [eic, admin]
+      x-audit: settings.ai
+      responses: { '200': { description: Saved }, '422': { $ref: '#/components/responses/Problem' } }
   /admin/doi/assign-pending:
     post:
       summary: Give DOIs and queue Crossref deposits to articles published while the DOI was pending (needs the prefix)

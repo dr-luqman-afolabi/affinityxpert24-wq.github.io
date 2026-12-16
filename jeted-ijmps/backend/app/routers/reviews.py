@@ -25,7 +25,7 @@ from pydantic import BaseModel, ConfigDict, Field
 from sqlalchemy import Connection, text
 from sqlalchemy.exc import IntegrityError
 
-from app import audit
+from app import ai, audit
 from app.config import Settings
 from app.deps import (
     Ctx,
@@ -298,12 +298,16 @@ def reviewer_suggestions(
             }
         )
     out.sort(key=lambda x: (bool(x["conflicts"]), not x["available"], -x["score"], x["active_reviews"], x["name"]))
-    conn.execute(
-        text(
-            "INSERT INTO ai_invocations (purpose, model, external, manuscript_id, actor_id) "
-            "VALUES ('reviewer_matching', 'keyword-overlap-v1', false, :m, :u)"
-        ),
-        {"m": ms_id, "u": ctx.user_id},
+    ai.log_invocation(
+        conn,
+        purpose="reviewer_matching",
+        model="keyword-overlap-v1",
+        external=False,
+        data_class="derived",
+        journal_id=ctx.journal.id,
+        manuscript_id=ms_id,
+        actor_id=ctx.user_id,
+        result={"candidates": len(out)},
     )
     audit.record(
         conn,
