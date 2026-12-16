@@ -364,6 +364,12 @@ def main() -> int:
         rr.status_code,
     )
     check(rv["rev2"].get(f"/reviews/{asg['rev1']}").status_code == 404, "reviewer cannot open a colleague's assignment")
+    # This run drives a named editor's decision, so the automatic-decision rule is switched off for it. The rule itself is
+    # exercised end to end over HTTP against PostgreSQL by tests/test_autodecide.py.
+    db.execute(
+        "UPDATE journals SET settings = settings || jsonb_build_object('automation', "
+        "coalesce(settings->'automation', '{}'::jsonb) || '{\"autoDecide\": false}'::jsonb)"
+    )
     r = rv["rev1"].post(f"/reviews/{asg['rev1']}/report", json={**REPORT, "comments_to_author": "too short"})
     check(r.status_code == 422, "a thin report is refused", r.text[:120])
     for k in ("rev1", "rev2"):

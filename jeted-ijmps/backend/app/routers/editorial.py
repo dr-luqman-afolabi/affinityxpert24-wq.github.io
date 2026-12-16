@@ -2,7 +2,7 @@
 
 Every state change goes through `workflow.transition` (policy-checked, row-locked; timeline + audit in the same transaction),
 and the database independently refuses an illegal edge or a change without its timeline/audit rows (migration 0005).
-Editorial judgement stays human: the `system` actor is only used for the mechanical follow-ups the policy allows.
+Editorial judgement is human except where the reviewers agree: then `autodecide` issues the decision by a fixed rule (switchable per journal).
 """
 
 from __future__ import annotations
@@ -412,7 +412,7 @@ def decide(
     ctx: Ctx = Depends(require("decide")),
     policy: Policy = Depends(get_policy_dep),
 ) -> dict[str, Any]:
-    """Record an editorial decision. Humans only: the `system` actor has no edge into any decision state."""
+    """Record an editorial decision by a named editor. (When the reviewers agree, `autodecide` may already have decided.)"""
     row = _staff_manuscript(conn, ctx, policy, ms_id)
     _expect_state(row, "DECISION_PENDING")
     target = DECISION_TARGET[body.type]

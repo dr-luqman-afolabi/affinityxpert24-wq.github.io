@@ -186,6 +186,12 @@
     "IN_REVIEW": [
       "DECISION_PENDING"
     ],
+    "DECISION_PENDING": [
+      "ACCEPTED",
+      "MINOR_REVISION",
+      "MAJOR_REVISION",
+      "REJECTED"
+    ],
     "ACCEPTED": [
       "IN_PRODUCTION"
     ],
@@ -359,7 +365,8 @@
   "automation_defaults": {
     "autoScreen": true,
     "autoProduction": true,
-    "autoPublish": true
+    "autoPublish": true,
+    "autoDecide": true
   },
   "limits": {
     "reviewer_active_cap": 3,

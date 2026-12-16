@@ -120,8 +120,8 @@
   const WITHDRAWABLE = ['SUBMITTED', 'TECHNICAL_CHECK', 'EDITORIAL_SCREENING', 'EDITOR_ASSIGNED', 'REVIEWERS_INVITED', 'IN_REVIEW', 'DECISION_PENDING', 'MINOR_REVISION', 'MAJOR_REVISION', 'REVISION_SUBMITTED'];
   WITHDRAWABLE.forEach(s => (TRANS[s] = Object.assign({}, TRANS[s], { WITHDRAWN: ['author'] })));
   J.TRANS = TRANS;
-  /* The automation (system) actor may ONLY perform these transitions. It can never decide, reject, withdraw or publish outside policy. */
-  const SYSTEM = { SUBMITTED: ['TECHNICAL_CHECK'], TECHNICAL_CHECK: ['EDITORIAL_SCREENING'], REVIEWERS_INVITED: ['IN_REVIEW'], IN_REVIEW: ['DECISION_PENDING'], ACCEPTED: ['IN_PRODUCTION'], PROOFING: ['SCHEDULED'], SCHEDULED: ['PUBLISHED'] };
+  /* The automation (system) actor may ONLY perform these transitions. It can never withdraw. It reaches a decision state only from DECISION_PENDING, and only through J.autoDecide, which checks the journal's autoDecide switch and the rules in J.decisionPlan. */
+  const SYSTEM = { SUBMITTED: ['TECHNICAL_CHECK'], TECHNICAL_CHECK: ['EDITORIAL_SCREENING'], REVIEWERS_INVITED: ['IN_REVIEW'], IN_REVIEW: ['DECISION_PENDING'], DECISION_PENDING: ['ACCEPTED', 'MINOR_REVISION', 'MAJOR_REVISION', 'REJECTED'], ACCEPTED: ['IN_PRODUCTION'], PROOFING: ['SCHEDULED'], SCHEDULED: ['PUBLISHED'] };
   J.SYSTEM_TRANSITIONS = SYSTEM;
   J.STATE_LABEL = {
     DRAFT: 'Draft', SUBMITTED: 'Submitted', TECHNICAL_CHECK: 'Technical check', EDITORIAL_SCREENING: 'Editorial screening',
@@ -228,6 +228,7 @@
       if (ms.state === 'REVIEWERS_INVITED' && (acc >= 2 || (pend === 0 && acc >= 1))) J.transition(ms, 'IN_REVIEW', 'Reviewers confirmed');
       if (ms.state === 'IN_REVIEW' && open === 0 && pend === 0 && sub >= 1) J.transition(ms, 'DECISION_PENDING', 'All reports received');
     });
+    J.autoDecide(ms);
   };
   const norm = s => (s || '').trim().toLowerCase();
   J.activeReviews = id => J.state.manuscripts.reduce((n, m) => n + m.reviews.filter(r => r.reviewerId === id && (r.status === 'accepted' || r.status === 'invited') && !J.TERMINAL.includes(m.state)).length, 0);
@@ -360,6 +361,47 @@
     J.mail(J.user(ms.submitterId), 'Decision on ' + ms.tracking + ': ' + J.STATE_LABEL[map[type]], letter);
     if (type === 'accept' && J.state.settings.automation.autoProduction) J.sys(ms, 'IN_PRODUCTION', 'Automatic: production started after acceptance');
   };
+  /* ---------- automatic decisions ----------
+     The rule is deliberately narrow. Reports that agree decide the paper; anything contested, thin or unusual is left in "Decision pending" for a human editor.
+       accept    every report says accept and the average score is at least 3.5
+       reject    every report says reject
+       minor     every report says accept or minor, at least one says minor
+       major     reports say accept, minor or major, at least one says major
+     Held for an editor: fewer than 2 reports, a reject mixed with any other recommendation, a low-scoring accept, or a third round.
+     Nothing here is a judgement call; the letter quotes the reviewers' own comments to the author. */
+  J.AUTO_RULE = { minReports: 2, acceptMeanScore: 3.5, maxRound: 2 };
+  J.decisionPlan = function (ms) {
+    const R = J.AUTO_RULE, rs = ms.reviews.filter(r => r.round === ms.round && r.status === 'submitted' && r.report);
+    if (rs.length < R.minReports) return { hold: 'only ' + rs.length + ' report(s); at least ' + R.minReports + ' are needed' };
+    if (ms.round > R.maxRound) return { hold: 'round ' + ms.round + ' is past the automatic limit of ' + R.maxRound };
+    const recs = rs.map(r => r.report.rec), has = k => recs.includes(k);
+    const scores = rs.flatMap(r => Object.values(r.report.scores || {}).map(Number)).filter(n => n > 0), mean = scores.length ? scores.reduce((a, b) => a + b, 0) / scores.length : 0;
+    if (has('reject') && recs.some(x => x !== 'reject')) return { hold: 'the reviewers disagree (reject mixed with ' + [...new Set(recs.filter(x => x !== 'reject'))].join(', ') + ')' };
+    if (recs.every(x => x === 'reject')) return { type: 'reject', why: 'all ' + rs.length + ' reports recommend rejection' };
+    if (recs.every(x => x === 'accept')) return mean >= R.acceptMeanScore ? { type: 'accept', why: 'all ' + rs.length + ' reports recommend acceptance (mean score ' + mean.toFixed(1) + ')' } : { hold: 'all recommend acceptance but the mean score is ' + mean.toFixed(1) + ', below ' + R.acceptMeanScore };
+    if (has('major')) return { type: 'major', why: 'the reports ask for at least a major revision' };
+    return { type: 'minor', why: 'the reports ask for a minor revision' };
+  };
+  J.autoLetter = function (ms, plan) {
+    const d = J.state.settings.deadlines, rs = ms.reviews.filter(r => r.round === ms.round && r.status === 'submitted' && r.report);
+    const head = { accept: 'We are pleased to accept your manuscript for publication in ' + J.config.journal.name + '.', minor: 'Your manuscript needs a minor revision before it can be accepted. Please submit your revision within ' + d.minor + ' days.', major: 'Your manuscript needs a major revision before it can be considered further. Please submit your revision within ' + d.major + ' days, with a response to each point.', reject: 'After peer review we are unable to publish your manuscript in ' + J.config.journal.name + '.' }[plan.type];
+    const body = rs.map((r, i) => 'Reviewer ' + (i + 1) + ' (recommendation: ' + r.report.rec + ')\n' + r.report.toAuthor.trim()).join('\n\n');
+    return 'Dear author,\n\n' + head + '\n\nThis decision follows the reviewers\' recommendations: ' + plan.why + '. It was issued automatically under the journal\'s published decision rule. If you think it is wrong, write to the editorial office (' + J.config.contact.editorialOffice + ') and a human editor will look at it.\n\n' + body;
+  };
+  J.autoDecide = function (ms) {
+    if (!J.state.settings.automation.autoDecide || ms.state !== 'DECISION_PENDING') return;
+    const plan = J.decisionPlan(ms);
+    if (plan.hold) { J.asSystem(() => J.audit('decision.auto.held', ms.tracking, 'Left for a human editor: ' + plan.hold)); const ed = J.user(ms.editorId); if (ed) J.mail(ed, 'Needs your decision: ' + ms.tracking, 'The reports are in, but the automatic decision rule did not apply: ' + plan.hold + '.'); return; }
+    const map = { accept: 'ACCEPTED', minor: 'MINOR_REVISION', major: 'MAJOR_REVISION', reject: 'REJECTED' }, letter = J.autoLetter(ms, plan);
+    J.asSystem(() => {
+      J.transition(ms, map[plan.type], 'Automatic decision: ' + plan.type + ' (' + plan.why + ')');
+      ms.decisions.push({ round: ms.round, type: plan.type, letter, at: J.now(), by: null, auto: true });
+      J.audit('decision.auto', ms.tracking, plan.type + ': ' + plan.why);
+      J.mail(J.user(ms.submitterId), 'Decision on ' + ms.tracking + ': ' + J.STATE_LABEL[map[plan.type]], letter);
+      const ed = J.user(ms.editorId); if (ed) J.mail(ed, 'Decided automatically: ' + ms.tracking, 'The decision rule issued "' + plan.type + '" because ' + plan.why + '.');
+      if (plan.type === 'accept' && J.state.settings.automation.autoProduction) J.transition(ms, 'IN_PRODUCTION', 'Automatic: production started after acceptance');
+    });
+  };
   J.startReReview = function (ms) {
     J.require('decide'); if (ms.state !== 'REVISION_SUBMITTED') throw new Error('No revision to re-review.');
     const prev = ms.reviews.filter(r => r.round === ms.round && r.status === 'submitted').map(r => r.reviewerId);
@@ -447,8 +489,8 @@
         as(rv, () => J.submitReview(r.id, { scores: { originality: 4, methodology: 4, significance: 4, clarity: 4 }, toAuthor: 'Simulated report from the demo autopilot. A real reviewer would comment here on the paper itself.', toEditor: 'Simulated.', rec: 'accept' }));
         say(rv.name, 'accepted the invitation and sent a simulated report recommending acceptance');
       });
-      if (ms.state !== 'DECISION_PENDING') return say('system', 'stopped, the reports are not all in');
-      as(ed, () => J.decide(ms, 'accept', 'Simulated decision letter from the demo autopilot. In the live system the handling editor writes this.')); say(ed.name, 'accepted the paper');
+      if (ms.state !== 'DECISION_PENDING' && ms.state !== 'IN_PRODUCTION') return say('system', 'stopped, the reports are not all in or the decision was not an acceptance');
+      if (ms.state === 'DECISION_PENDING') { as(ed, () => J.decide(ms, 'accept', 'Simulated decision letter from the demo autopilot. In the live system the handling editor writes this.')); say(ed.name, 'accepted the paper'); }
       if (ms.state === 'IN_PRODUCTION') { as(eic, () => J.production(ms, 'proof')); say('Editor-in-Chief', 'copyediting done, proofs sent'); as(author, () => J.approveProof(ms)); say(author.name, 'approved the proofs'); }
     } catch (e) { say('system', 'stopped: ' + e.message); } finally { J.state.session = original; }
   };

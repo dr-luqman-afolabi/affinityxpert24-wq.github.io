@@ -22,8 +22,10 @@ Legend: ✅ working and tested · 🟡 simulated / stub · ❌ not built. PRD ID
 | Audit trail | ✅ | Append-only, SHA-256 hash chain, tamper detection. (Prototype log lives in the browser, so it is demonstrative, not legally tamper-proof.) |
 | Analytics + public stats | ✅ | With small-cell suppression (TRK-05). |
 
-## Deliberately **not** fully automated
-Accept/reject decisions and the editorial scope judgement stay with human editors (PRD §10, COPE). Copyediting is a human task. This is a design choice, not a gap.
+## Automatic decisions, and what is still human
+When every report of a round is in, the system now decides **only where the reviewers agree** (switch: Admin, Automation policy, "Decide automatically"; on by default; ADR-008). Accept needs every report to say accept with a mean score of at least 3.5, reject needs every report to say reject, and a minor or major revision follows when the reports ask for one. A split, fewer than two reports, a low-scoring accept or a third round waits for a handling editor. The letter quotes the reviewers and says it was issued automatically.
+
+Still human: editorial screening judgement, editor assignment, reviewer invitations, sending a revision for re-review, desk rejection, copyediting. This is the Editor-in-Chief's choice to confirm; COPE and DOAJ do not forbid rule-based decisions, but they expect the process to be published and appealable, so the Policies page says so.
 
 ## Not built / out of scope for a static prototype
 - **Shared data:** state is per-browser (`localStorage`). Real users on different computers cannot see each other's work. A server + database is required.

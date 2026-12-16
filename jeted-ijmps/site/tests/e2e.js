@@ -40,6 +40,7 @@ const ok = (c, m) => { if (c) { passes++; console.log('  ✓', m); } else { fail
   }
   console.log('Public portal');
   await go(''); ok((await text()).includes('Journal of Enterprise, Technology and Economic Development'), 'home renders journal name');
+  await J(() => { JETED.state.settings.automation.autoDecide = false; JETED.save(); }); /* the scripted editorial flow below is human-decided; automatic decisions have their own checks at the end */
   ok((await text()).includes('Prototype with sample data'), 'sample-data banner shown');
   await go('#/board'); { const t = await text(); ok(t.includes('Dr Luqman Afolabi') && ['Ogechi Adeola', 'Nnamdi Madichie', 'James Baba Abugre', 'George Kimathi'].every(n => t.includes(n)), 'editorial board page lists the Editor-in-Chief and the four board members'); ok((t.match(/University of Kigali/g) || []).length === 5, 'each of the five shows the University of Kigali affiliation'); }
   ok((await pg.innerText('#hdr nav')).includes('Editorial board'), 'main navigation links to the editorial board');
@@ -130,6 +131,32 @@ const ok = (c, m) => { if (c) { passes++; console.log('  ✓', m); } else { fail
     return { state: m.state, steps: m.timeline.length, logged: j.state.audit.filter(e => e.action === 'demo.autopilot' && e.entity === m.tracking).length }; }, auto);
   { const off = await journey(false); ok(off.state === 'EDITORIAL_SCREENING' && off.logged === 0, 'without the demo autopilot a clean submission stops at editorial screening, a human step (' + off.state + ')'); }
   { const on = await journey(true); ok(on.state === 'PUBLISHED' && on.logged >= 6, 'with the demo autopilot a submission runs on its own to PUBLISHED, every simulated step logged (' + on.state + ', ' + on.logged + ' log entries)'); }
+
+  console.log('Automatic decisions');
+  const dec = await pg.evaluate(() => {
+    const j = JETED, out = {}; j.state.settings.automation.autoDecide = true;
+    const mk = (recs, scores, round) => { const ms = { round: round || 1, reviews: recs.map((rec, i) => ({ round: round || 1, status: 'submitted', report: { rec, scores: { a: scores, b: scores }, toAuthor: 'comment ' + i } })) }; return j.decisionPlan(ms); };
+    out.acc = mk(['accept', 'accept'], 4).type; out.accLow = !!mk(['accept', 'accept'], 3).hold; out.rej = mk(['reject', 'reject'], 2).type;
+    out.split = mk(['accept', 'reject'], 4).hold || ''; out.minor = mk(['accept', 'minor'], 4).type; out.major = mk(['minor', 'major', 'accept'], 4).type;
+    out.one = mk(['accept'], 5).hold || ''; out.r3 = mk(['accept', 'accept'], 5, 3).hold || '';
+    return out; });
+  ok(dec.acc === 'accept' && dec.rej === 'reject' && dec.minor === 'minor' && dec.major === 'major', 'decision rule: agreeing reports give accept, reject, minor and major');
+  ok(dec.accLow && /disagree/.test(dec.split) && /at least 2/.test(dec.one) && /round 3/.test(dec.r3), 'decision rule holds low-scoring accepts, splits, single reports and third rounds for an editor');
+  const live = await pg.evaluate(() => {
+    const j = JETED, res = {}; j.state.settings.automation.autoDecide = true;
+    const ms = j.state.manuscripts.slice(-1)[0]; /* template: copy an existing paper, then give it submitted reports */
+    const mk = recs => { const m = JSON.parse(JSON.stringify(ms)); m.id = 'x' + Math.random(); m.tracking = 'JETED-TEST-' + Math.floor(Math.random() * 1e6); m.state = 'IN_REVIEW'; m.round = 1; m.decisions = []; m.timeline = []; m.production = {}; m.milestones = {};
+      m.reviews = recs.map((rec, i) => ({ id: 'rx' + i + Math.random(), round: 1, reviewerId: (j.state.users.find(u => u.role === 'reviewer') || {}).id, status: 'submitted', report: { rec, scores: { a: 4, b: 4 }, toAuthor: 'Detailed comment number ' + i + ' on the paper.', toEditor: '' } }));
+      j.state.manuscripts.push(m); j.reconcile(m); return m; };
+    const a = mk(['accept', 'accept']), r = mk(['reject', 'reject']), s = mk(['accept', 'reject']), n = mk(['minor', 'accept']);
+    j.state.settings.automation.autoDecide = false; const off = mk(['accept', 'accept']);
+    return { a: a.state, aBy: a.decisions[0] && a.decisions[0].by, aAuto: a.decisions[0] && a.decisions[0].auto, r: r.state, s: s.state, n: n.state, off: off.state,
+      logged: j.state.audit.filter(e => e.action === 'decision.auto' || e.action === 'decision.auto.held').length, letter: (n.decisions[0] || {}).letter || '' }; });
+  ok(live.a === 'IN_PRODUCTION' && live.aAuto === true && live.aBy === null, 'unanimous accept is decided automatically and production starts, recorded as automatic (' + live.a + ')');
+  ok(live.r === 'REJECTED' && live.n === 'MINOR_REVISION', 'unanimous reject and accept-with-minor are decided automatically');
+  ok(live.s === 'DECISION_PENDING', 'a split between accept and reject is left for a human editor');
+  ok(live.off === 'DECISION_PENDING', 'with the automatic-decision switch off, nothing is decided without an editor');
+  ok(live.logged >= 3 && /Reviewer 1/.test(live.letter) && /editorial office/.test(live.letter), 'automatic decisions are audited and the letter quotes the reviewers and names the editorial office');
   await pg.reload(); await pg.waitForSelector('#main h1');
   ok(errs.filter(e => !/favicon/.test(e)).length === 0, 'no console or page errors' + (errs.length ? ': ' + errs.slice(0, 3).join(' | ') : ''));
 

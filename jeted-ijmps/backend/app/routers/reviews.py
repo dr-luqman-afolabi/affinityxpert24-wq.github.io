@@ -25,7 +25,7 @@ from pydantic import BaseModel, ConfigDict, Field
 from sqlalchemy import Connection, text
 from sqlalchemy.exc import IntegrityError
 
-from app import ai, audit
+from app import ai, audit, autodecide
 from app.config import Settings
 from app.deps import (
     Ctx,
@@ -251,6 +251,7 @@ def reconcile(
             f"All reviewer reports for {ms.tracking_no} are in. It is ready for your decision.",
             email_subject=f"Ready for decision — {ms.tracking_no}",
         )
+        autodecide.maybe_decide(conn, policy, ms, ip)
 
 
 # ------------------------------------------------------------------ editor side

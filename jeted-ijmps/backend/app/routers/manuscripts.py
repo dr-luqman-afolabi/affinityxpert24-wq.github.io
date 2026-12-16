@@ -344,10 +344,10 @@ def get_manuscript(
         ).mappings()
     ]
     base["decisions"] = [
-        {"round": d.round, "type": d.type, "letter": d.letter, "decided_at": d.decided_at}
+        {"round": d.round, "type": d.type, "letter": d.letter, "decided_at": d.decided_at, "automatic": d.automatic}
         for d in conn.execute(
             text(
-                "SELECT round, type::text AS type, letter, decided_at FROM editorial_decisions WHERE manuscript_id = :m ORDER BY decided_at, id"
+                "SELECT round, type::text AS type, letter, decided_at, automatic FROM editorial_decisions WHERE manuscript_id = :m ORDER BY decided_at, id"
             ),
             {"m": ms_id},
         )

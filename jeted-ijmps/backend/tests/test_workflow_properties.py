@@ -155,13 +155,16 @@ def test_terminal_states_are_final() -> None:
     assert POLICY.terminal_states >= {"REJECTED", "WITHDRAWN", "PUBLISHED"}
 
 
-def test_automation_can_never_reach_a_human_decision() -> None:
-    human_only = {"ACCEPTED", "MINOR_REVISION", "MAJOR_REVISION", "REJECTED", "WITHDRAWN", "EDITOR_ASSIGNED"}
-    reachable_by_system = {t for ts in POLICY.system_transitions.values() for t in ts}
-    assert reachable_by_system.isdisjoint(human_only - {"ACCEPTED"})
-    assert reachable_by_system.isdisjoint(
-        {"ACCEPTED", "MINOR_REVISION", "MAJOR_REVISION", "REJECTED", "WITHDRAWN", "EDITOR_ASSIGNED"}
-    )
+def test_automation_reaches_a_decision_only_from_decision_pending() -> None:
+    """Automatic decisions exist (app/autodecide.py), but only as the DECISION_PENDING edges; nothing else in the machine
+    lets the system decide, withdraw or assign an editor."""
+    decisions = {"ACCEPTED", "MINOR_REVISION", "MAJOR_REVISION", "REJECTED"}
+    for frm, tos in POLICY.system_transitions.items():
+        if frm != "DECISION_PENDING":
+            assert set(tos).isdisjoint(decisions - {"ACCEPTED"} | {"WITHDRAWN", "EDITOR_ASSIGNED"}), frm
+    assert set(POLICY.system_transitions["DECISION_PENDING"]) == decisions
+    assert "WITHDRAWN" not in {t for ts in POLICY.system_transitions.values() for t in ts}
+    assert "EDITOR_ASSIGNED" not in {t for ts in POLICY.system_transitions.values() for t in ts}
 
 
 # ================================================================ 2. the database enforces it too

@@ -104,7 +104,8 @@ def app_url(db_url: str) -> str:
     with psycopg.connect(db_url, autocommit=True) as c:
         c.execute(f"ALTER ROLE jeted_app LOGIN PASSWORD '{APP_PW}'")
         c.execute(
-            "INSERT INTO journals (code, name) VALUES ('JETED', 'Journal of Enterprise, Technology and Economic Development') ON CONFLICT DO NOTHING"
+            "INSERT INTO journals (code, name, settings) VALUES ('JETED', 'Journal of Enterprise, Technology and Economic Development', "
+            '\'{"automation": {"autoDecide": false}}\') ON CONFLICT DO NOTHING'  # most tests drive a human editor; test_autodecide.py turns the rule on
         )
     return _as_app_url(db_url, db_url.rsplit("/", 1)[1])
 

@@ -43,10 +43,14 @@ def test_decisions_only_by_editor_or_eic() -> None:
                 assert set(roles) <= {"editor", "eic"}, (frm, to, roles)
 
 
-def test_system_actor_can_never_decide_reject_or_withdraw() -> None:
-    forbidden = DECISION_STATES | {"WITHDRAWN"}
+def test_system_actor_decides_only_from_decision_pending_and_never_withdraws() -> None:
+    """Automatic decisions (migration 0010, app/autodecide.py): the system may reach a decision state from DECISION_PENDING only."""
     for frm in P.states:
-        assert not (P.allowed_targets("system", frm) & forbidden), frm
+        reach = P.allowed_targets("system", frm)
+        assert "WITHDRAWN" not in reach, frm
+        if frm != "DECISION_PENDING":
+            assert not (reach & DECISION_STATES), frm
+    assert P.allowed_targets("system", "DECISION_PENDING") == DECISION_STATES
 
 
 def test_system_transitions_are_a_subset_of_defined_transitions() -> None:
