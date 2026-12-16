@@ -20,8 +20,8 @@
       <div class="who">${u ? `<a href="#/notifications" class="bell" aria-label="${unread} unread notifications">🔔 ${unread || ''}</a><span class="me">${esc(u.name)} <small>${esc(u.role)}</small></span> <button class="btn ghost" data-act="signout">Sign out</button>` : `<a class="btn" href="#/signup">Sign up</a>`} ${sel}</div>`;
     const off = J.state.clockDays || 0;
     $('#ftr').innerHTML = `<p><strong>${esc(C.journal.name)}</strong> · ${esc(C.platform.institution)} · ${esc(C.platform.name)} · <code>${esc(C.platform.host)}</code> · <a href="mailto:${esc(C.contact.editorialOffice)}">${esc(C.contact.editorialOffice)}</a></p>
-      <p class="muted">Prototype for review — fictional sample data, simulated email, no real authentication. Not an official University of Kigali publication.</p>
-      <p class="demo">Demo controls: <button class="btn ghost" data-act="clock" data-d="1">+1 day</button> <button class="btn ghost" data-act="clock" data-d="7">+7 days</button> <span class="muted">(simulated clock offset: +${off} d — watch reminders and escalations fire)</span> <button class="btn ghost" data-act="reset">Reset demo data</button></p>`;
+      <p class="muted">Prototype for review. The sample data is fictional, email is simulated and there is no real authentication. This is not an official University of Kigali publication.</p>
+      <p class="demo">Demo controls: <button class="btn ghost" data-act="clock" data-d="1">+1 day</button> <button class="btn ghost" data-act="clock" data-d="7">+7 days</button> <span class="muted">(simulated clock offset: +${off} d. Watch the reminders and escalations fire)</span> <button class="btn ghost" data-act="reset">Reset demo data</button></p>`;
   }
 
   function render() {
@@ -98,7 +98,7 @@
   document.addEventListener('submit', e => {
     const f = e.target.closest('form[data-form]'); if (!f) { if (e.target.matches && e.target.matches('form')) e.preventDefault(); return; } e.preventDefault(); const d = Object.fromEntries(new FormData(f).entries());
     if (f.dataset.form === 'signup') run(() => { const u = J.register({ name: d.name, email: d.email, affiliation: d.affiliation, orcid: d.orcid, role: d.role, keywords: d.keywords, agree: !!d.agree }); go('#/outbox'); return u; }, 'Account created. Open the Outbox to find your (simulated) verification email.');
-    if (f.dataset.form === 'deadlines') run(() => { J.require('settings'); Object.keys(d).forEach(k => { const n = +d[k]; if (!(n >= 1 && n <= 120)) throw new Error('Deadlines must be 1–120 days.'); J.state.settings.deadlines[k] = n; }); J.audit('settings.deadlines', 'settings', JSON.stringify(J.state.settings.deadlines)); J.runScheduler(); }, 'Deadlines saved and audited.');
+    if (f.dataset.form === 'deadlines') run(() => { J.require('settings'); Object.keys(d).forEach(k => { const n = +d[k]; if (!(n >= 1 && n <= 120)) throw new Error('Deadlines must be 1 to 120 days.'); J.state.settings.deadlines[k] = n; }); J.audit('settings.deadlines', 'settings', JSON.stringify(J.state.settings.deadlines)); J.runScheduler(); }, 'Deadlines saved and audited.');
   });
   // signup happens before a session exists: allow the outbox page for the newly registered user's mail
   const origOutbox = U.routes.outbox;

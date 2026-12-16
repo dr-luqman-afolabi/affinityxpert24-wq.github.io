@@ -1,4 +1,4 @@
-/* JETED / UoK Journals — branding & platform configuration.
+/* JETED / UoK Journals: branding and platform configuration.
    To re-skin for another UoK journal or for official University of Kigali branding,
    edit ONLY this file (colours, names, scope keywords, journals list). */
 window.JETED_CONFIG = {
@@ -7,7 +7,7 @@ window.JETED_CONFIG = {
     subtitle: 'Scholarly Publishing Platform',
     institution: 'University of Kigali',
     host: 'www.jeted.uok.ac.rw',
-    domainHint: 'www.jeted.uok.ac.rw — requested address; DNS and hosting must be provisioned by University of Kigali IT'
+    domainHint: 'www.jeted.uok.ac.rw is the requested address; University of Kigali IT must set up the DNS and hosting'
   },
   journal: {
     code: 'JETED',
@@ -18,11 +18,11 @@ window.JETED_CONFIG = {
     /* Names as supplied by the journal, spellings corrected after a public-web check (to be confirmed by the journal). Affiliation (University of Kigali) as stated by the journal; biographies not yet supplied. */
     /* Proposed article types and lengths (benchmarked against African business/economics journals, whose research-article limits run roughly 5,000-10,000 words). Editorial Board to confirm. */
     articleTypes: [
-      { name: 'Research article', words: '6,000–9,000', note: 'Original empirical or theoretical work with a clear contribution to a named literature.' },
-      { name: 'Case study', words: '4,000–6,000', note: 'An enterprise, programme or policy examined in depth, with the method and evidence stated.' },
-      { name: 'Policy and practice note', words: '3,000–4,500', note: 'Evidence-based implications for government, regulators, enterprises or development partners.' },
-      { name: 'Review article', words: '6,000–9,000', note: 'Systematic or structured review of a defined body of evidence; the search method is reported.' },
-      { name: 'Research note', words: '2,000–3,500', note: 'A focused result, replication or data note.' }
+      { name: 'Research article', words: '6,000 to 9,000', note: 'Original empirical or theoretical work that adds something clear to a named body of literature.' },
+      { name: 'Case study', words: '4,000 to 6,000', note: 'One enterprise, programme or policy studied in depth, with the method and evidence set out.' },
+      { name: 'Policy and practice note', words: '3,000 to 4,500', note: 'What the evidence means for government, regulators, enterprises or development partners.' },
+      { name: 'Review article', words: '6,000 to 9,000', note: 'A structured review of a defined body of evidence, with the search method reported.' },
+      { name: 'Research note', words: '2,000 to 3,500', note: 'A single focused result, a replication or a data note.' }
     ],
     editorInChief: { name: 'Dr Luqman Afolabi', affiliation: 'University of Kigali' },
     board: [{ name: 'Prof. Ogechi Adeola', affiliation: 'University of Kigali' }, { name: 'Prof. Nnamdi Madichie', affiliation: 'University of Kigali' }, { name: 'Prof. James Baba Abugre', affiliation: 'University of Kigali' }, { name: 'Prof. George Kimathi', affiliation: 'University of Kigali' }],
@@ -34,7 +34,7 @@ window.JETED_CONFIG = {
                'Trade and regional integration', 'Finance and financial inclusion', 'Public policy and governance']
   },
   journals: [
-    { code: 'JETED', name: 'JETED — Enterprise, technology and economic development', active: true }
+    { code: 'JETED', name: 'JETED: Enterprise, technology and economic development', active: true }
   ],
   /* Placeholder palette. Replace with University of Kigali brand tokens once supplied. */
   theme: { primary: '#14385c', primaryDark: '#0c2540', accent: '#b88a2e', surface: '#f5f7fa', ink: '#1b2430' },

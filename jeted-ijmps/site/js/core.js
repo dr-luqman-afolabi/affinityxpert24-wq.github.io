@@ -1,4 +1,4 @@
-/* JETED IJMPS prototype — domain core: state machine, policy, deadlines, audit, identity firewall.
+/* JETED IJMPS prototype, domain core: state machine, policy, deadlines, audit, identity firewall.
    Pure client-side, persisted to localStorage. DEMO ONLY: no real authentication or server security. */
 (function () {
   'use strict';
@@ -144,7 +144,7 @@
     ms.timeline.push({ at, from, to, role: a.role, actorId: a.id, note: note || '' });
     const m = MILESTONE[to]; if (m && !(ms.milestones || (ms.milestones = {}))[m]) ms.milestones[m] = at;
     if (to === 'MINOR_REVISION' || to === 'MAJOR_REVISION') ms.milestones.decision = ms.milestones.decision || at;
-    J.audit('state.transition', ms.tracking || ms.id, from + ' → ' + to + (note ? ' — ' + note : ''));
+    J.audit('state.transition', ms.tracking || ms.id, from + ' → ' + to + (note ? ': ' + note : ''));
     return ms;
   };
   J.sys = (ms, to, note) => J.asSystem(() => J.transition(ms, to, note));
@@ -196,7 +196,7 @@
           const it = J.dueItems(ms).find(i => i.short === 'inv-' + r.id);
           if (it && now >= it.dueAt) {
             r.status = 'expired'; r.respondedAt = now; J.audit('review.invite.expired', ms.tracking, 'Invitation expired automatically (no response)');
-            const ed = J.user(ms.editorId) || eicUser(); J.mail(ed, 'Reviewer invitation expired — ' + ms.tracking, 'An invitation received no response by its deadline and has expired. Please invite the next candidate.');
+            const ed = J.user(ms.editorId) || eicUser(); J.mail(ed, 'Reviewer invitation expired: ' + ms.tracking, 'An invitation received no response by its deadline and has expired. Please invite the next candidate.');
             J.reconcile(ms);
           }
         });
@@ -209,8 +209,8 @@
               let to = owner || eic;
               if (step === 'T+3') to = ed && it.ownerRole !== 'editor' ? ed : eic;
               if (step === 'T+7') to = eic;
-              const subj = (step === 'T-3' ? 'Reminder: ' : step === 'T' ? 'Due today: ' : step === 'T+1' ? 'Overdue: ' : step === 'T+3' ? 'Overdue 3 days (editor notified): ' : 'ESCALATION to Editor-in-Chief: ') + it.label + ' — ' + ms.tracking;
-              J.mail(to, subj, 'Item: ' + it.label + '\nDue: ' + new Date(it.dueAt).toISOString().slice(0, 10) + '\nLadder step: ' + step + '\n(Simulated email — no real message is sent.)');
+              const subj = (step === 'T-3' ? 'Reminder: ' : step === 'T' ? 'Due today: ' : step === 'T+1' ? 'Overdue: ' : step === 'T+3' ? 'Overdue 3 days (editor notified): ' : 'ESCALATION to Editor-in-Chief: ') + it.label + ': ' + ms.tracking;
+              J.mail(to, subj, 'Item: ' + it.label + '\nDue: ' + new Date(it.dueAt).toISOString().slice(0, 10) + '\nLadder step: ' + step + '\n(Simulated email. No real message is sent.)');
               J.audit('reminder.sent', ms.tracking, step + ' · ' + it.label + ' → ' + (to ? to.name : 'office'));
             }
           });
@@ -270,7 +270,7 @@
     if (!report.rec) throw new Error('Choose a recommendation.');
     r.report = report; r.status = 'submitted'; r.submittedAt = J.now();
     J.audit('review.submit', ms.tracking, 'Report submitted (recommendation: ' + report.rec + ')');
-    const ed = J.user(ms.editorId); if (ed) J.mail(ed, 'Review report received — ' + ms.tracking, 'A reviewer report has been submitted.');
+    const ed = J.user(ms.editorId); if (ed) J.mail(ed, 'Review report received: ' + ms.tracking, 'A reviewer report has been submitted.');
     J.reconcile(ms); return ms;
   };
 
@@ -308,7 +308,7 @@
     ms.tracking = J.config.journal.code + '-' + y + '-' + String(n).padStart(5, '0');
     J.transition(ms, 'SUBMITTED', 'Submitted by author'); ms.submittedAt = J.now();
     J.sys(ms, 'TECHNICAL_CHECK', 'Automatic acknowledgement and file checks queued');
-    J.mail(J.me(), 'Submission received — ' + ms.tracking, 'Thank you. Your manuscript "' + ms.title + '" was received. Track it at any time in the Author Portal.');
+    J.mail(J.me(), 'Submission received: ' + ms.tracking, 'Thank you. Your manuscript "' + ms.title + '" was received. Track it at any time in the Author Portal.');
     J.autoTechCheck(ms); J.save(); return ms;
   };
   J.addFile = function (ms, f) {
@@ -344,7 +344,7 @@
     const ed = J.user(editorId);
     if (ms.authors.some(a => norm(a.affiliation) === norm(ed.affiliation))) throw new Error('Conflict of interest: ' + ed.name + ' shares an institution with an author. Choose another editor.');
     ms.editorId = editorId; J.transition(ms, 'EDITOR_ASSIGNED', 'Assigned to ' + ed.name);
-    J.mail(ed, 'Manuscript assigned — ' + ms.tracking, 'You have been assigned as handling editor.');
+    J.mail(ed, 'Manuscript assigned: ' + ms.tracking, 'You have been assigned as handling editor.');
   };
   J.deskReject = function (ms, reason) {
     if (!reason || !reason.trim()) throw new Error('A reason is required.');
@@ -364,14 +364,14 @@
     J.require('decide'); if (ms.state !== 'REVISION_SUBMITTED') throw new Error('No revision to re-review.');
     const prev = ms.reviews.filter(r => r.round === ms.round && r.status === 'submitted').map(r => r.reviewerId);
     ms.round += 1; J.transition(ms, 'REVIEWERS_INVITED', 'Round ' + ms.round + ' re-review');
-    prev.forEach(id => { const rv = J.user(id); ms.reviews.push({ id: 'rv' + J.now() + id, round: ms.round, reviewerId: id, status: 'invited', invitedAt: J.now() }); J.mail(rv, 'Re-review invitation — ' + ms.tracking, 'A revised manuscript is ready for your re-review.'); });
+    prev.forEach(id => { const rv = J.user(id); ms.reviews.push({ id: 'rv' + J.now() + id, round: ms.round, reviewerId: id, status: 'invited', invitedAt: J.now() }); J.mail(rv, 'Re-review invitation: ' + ms.tracking, 'A revised manuscript is ready for your re-review.'); });
   };
-  J.extend = function (ms, short, days, reason) { J.require('extend'); if (!reason || !reason.trim()) throw new Error('A reason is required for an extension.'); ms.extensions[short] = { days: ((ms.extensions[short] || {}).days || 0) + days, reason }; J.audit('deadline.extend', ms.tracking, short + ' +' + days + 'd — ' + reason); };
-  J.message = function (ms, text) { J.require('message'); if (!text.trim()) throw new Error('Message is empty.'); ms.messages.push({ at: J.now(), by: J.actor().id, text }); J.mail(J.user(ms.submitterId), 'Message from the editorial office — ' + ms.tracking, text); J.audit('correspondence.send', ms.tracking, 'Message to author'); };
+  J.extend = function (ms, short, days, reason) { J.require('extend'); if (!reason || !reason.trim()) throw new Error('A reason is required for an extension.'); ms.extensions[short] = { days: ((ms.extensions[short] || {}).days || 0) + days, reason }; J.audit('deadline.extend', ms.tracking, short + ' +' + days + 'd: ' + reason); };
+  J.message = function (ms, text) { J.require('message'); if (!text.trim()) throw new Error('Message is empty.'); ms.messages.push({ at: J.now(), by: J.actor().id, text }); J.mail(J.user(ms.submitterId), 'Message from the editorial office: ' + ms.tracking, text); J.audit('correspondence.send', ms.tracking, 'Message to author'); };
   J.production = function (ms, step) {
     J.require('production');
     if (step === 'start') J.transition(ms, 'IN_PRODUCTION', 'Production started');
-    if (step === 'proof') { ms.production.copyedited = J.now(); J.transition(ms, 'PROOFING', 'Copyedit complete; proofs sent to author'); J.mail(J.user(ms.submitterId), 'Proofs ready — ' + ms.tracking, 'Please review and approve your proofs.'); }
+    if (step === 'proof') { ms.production.copyedited = J.now(); J.transition(ms, 'PROOFING', 'Copyedit complete; proofs sent to author'); J.mail(J.user(ms.submitterId), 'Proofs ready: ' + ms.tracking, 'Please review and approve your proofs.'); }
     if (step === 'schedule') { if (!ms.production.proofApproved) throw new Error('The author has not approved the proofs yet.'); J.transition(ms, 'SCHEDULED', 'Scheduled for issue'); }
   };
   J.approveProof = function (ms) { J.require('proof.approve'); if (ms.state !== 'PROOFING') throw new Error('Not in proofing.'); ms.production.proofApproved = J.now(); J.audit('proof.approve', ms.tracking, 'Author approved proofs'); J.autoPublish(ms); };
@@ -420,8 +420,8 @@
     ok('Declarations complete', J.DECLS.every(([k]) => ms.declarations[k]));
     const aw = J.anonymityWarnings(ms); ok('Anonymisation (basic text check)', aw.length === 0, aw[0] || '');
     const sc = J.scopeCheck(ms); ok('Within journal scope (keyword check, advisory)', !sc.flag, sc.flag ? 'few scope terms matched' : '');
-    checks.push({ label: 'Similarity screening', pass: null, detail: 'STUB — no similarity service connected (decision D1); editor records the result manually' });
-    checks.push({ label: 'Virus scan', pass: null, detail: 'STUB — no scanner in the prototype' });
+    checks.push({ label: 'Similarity screening', pass: null, detail: 'Stub: no similarity service is connected (decision D1). The editor records the result manually.' });
+    checks.push({ label: 'Virus scan', pass: null, detail: 'Stub: there is no scanner in the prototype' });
     ms.techCheck = { at: J.now(), checks, hold };
     J.audit('automation.techcheck', ms.tracking, hold.length ? 'Held for editor: ' + hold.join('; ') : 'All automated checks passed');
     if (!hold.length) J.sys(ms, 'EDITORIAL_SCREENING', 'Automatic: technical checks passed');
@@ -431,7 +431,7 @@
   J.autoPublish = function (ms) {
     if (!J.state.settings.automation.autoPublish || ms.state !== 'PROOFING' || !ms.production.proofApproved) return;
     const iss = J.openIssue(); if (!iss) return;
-    J.asSystem(() => { J.transition(ms, 'SCHEDULED', 'Automatic: proofs approved; scheduled into ' + iss.label); J.publish(ms, iss.id); J.audit('automation.publish', ms.tracking, 'Published automatically under the EiC-configured policy'); const u = J.user(ms.submitterId); J.mail(u, 'Your article is published — ' + ms.tracking, 'Your article is now online.'); });
+    J.asSystem(() => { J.transition(ms, 'SCHEDULED', 'Automatic: proofs approved; scheduled into ' + iss.label); J.publish(ms, iss.id); J.audit('automation.publish', ms.tracking, 'Published automatically under the EiC-configured policy'); const u = J.user(ms.submitterId); J.mail(u, 'Your article is published: ' + ms.tracking, 'Your article is now online.'); });
   };
   J.suggestEditor = function (ms) {
     const load = id => J.state.manuscripts.filter(m => m.editorId === id && !J.TERMINAL.includes(m.state)).length;
