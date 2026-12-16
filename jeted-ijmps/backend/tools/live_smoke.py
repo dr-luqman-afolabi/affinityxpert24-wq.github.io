@@ -227,6 +227,7 @@ def main() -> int:
                 "abstract": "We study how small enterprises adopt digital payment tools and what limits adoption in practice.",
                 "keywords": ["enterprise", "digital payments", "Rwanda"],
                 "subject": "Enterprise development",
+                "article_type": "research-article",
             },
         ).status_code
         == 200,

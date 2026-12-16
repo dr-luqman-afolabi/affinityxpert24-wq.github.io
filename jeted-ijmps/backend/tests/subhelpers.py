@@ -79,6 +79,7 @@ def fill_draft(a: Actor, ms: str, *, docx: bytes | None = None, filename: str = 
             "abstract": "We study how small enterprises adopt digital payment tools and what limits adoption in practice.",
             "keywords": ["enterprise", "digital payments", "Rwanda"],
             "subject": "Enterprise development",
+            "article_type": "research-article",
         },
     )
     assert r.status_code == 200, r.text

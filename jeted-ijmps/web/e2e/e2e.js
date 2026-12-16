@@ -224,6 +224,7 @@ const ok = (c, m) => { if (!c) throw new Error(m || "assertion failed"); };
       await page.getByLabel("Abstract").fill("Too short.");
       await page.getByLabel("Keywords").fill("mobile money, resilience, Rwanda");
       await page.getByLabel("Subject area").selectOption({ index: 1 });
+      await page.getByLabel("Article type").selectOption("case-study");
       await page.getByRole("button", { name: "Save and continue" }).click();
       await page.getByLabel("Full name").first().waitFor();
       await page.getByRole("button", { name: /Review and submit/ }).click();
@@ -236,6 +237,7 @@ const ok = (c, m) => { if (!c) throw new Error(m || "assertion failed"); };
       await page.getByLabel("Full name").first().waitFor();
       await page.reload();
       await page.getByLabel("Title").inputValue().then((v) => ok(v.startsWith("Mobile money"), "title kept: " + v));
+      ok((await page.getByLabel("Article type").inputValue()) === "case-study", "article type kept after a reload");
     });
     await check("authors step: the signed-in author is prefilled; add a second author and save", async () => {
       await page.getByRole("button", { name: /2\. Authors/ }).click();

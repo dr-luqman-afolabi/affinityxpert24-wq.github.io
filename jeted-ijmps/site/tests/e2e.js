@@ -60,7 +60,7 @@ const ok = (c, m) => { if (c) { passes++; console.log('  ✓', m); } else { fail
   await go('#/dash'); await click('text=+ New submission'); await pg.waitForSelector('text=New submission');
   await pg.fill('[data-bind=title]', 'Mobile Money, Digital Finance and Enterprise Growth in Rwanda');
   await pg.fill('[data-bind=abstract]', 'This study examines how mobile money and digital finance affect enterprise growth and economic development among small firms in Rwanda using survey data.');
-  await pg.fill('[data-bind=keywords]', 'mobile money, enterprise, growth'); await pg.selectOption('[data-bind=subject]', 'Finance and financial inclusion');
+  await pg.fill('[data-bind=keywords]', 'mobile money, enterprise, growth'); await pg.selectOption('[data-bind=subject]', 'Finance and financial inclusion'); await pg.selectOption('[data-bind=articleType]', 'case-study');
   await click('text=Next →'); ok((await text()).includes('Corresponding author'), 'authors step shows corresponding author');
   await pg.selectOption('[data-author="0.country"]', 'RW'); await pg.fill('[data-author="0.ror"]', '03vek6s52');
   await click('text=Next →');
@@ -127,7 +127,7 @@ const ok = (c, m) => { if (c) { passes++; console.log('  ✓', m); } else { fail
   console.log('Automation');
   await go('');
   const journey = auto => pg.evaluate(a => { const j = JETED; j.state.settings.automation.demoAutopilot = a; const u = j.register({ name: 'Auto Tester', email: 'auto-' + a + '@example.org', affiliation: 'University of Kigali', orcid: '', role: 'author', keywords: '', agree: true }); j.verifyEmail(u.token);
-    const m = j.newDraft(); m.authors[0].country = 'RW'; m.title = 'Digital payments and financial inclusion for small enterprises'; m.abstract = 'We study how mobile money and digital payments support financial inclusion and economic development for small enterprises in Rwanda and wider Africa, using survey data on fintech adoption and productivity.'; m.keywords = ['mobile money', 'fintech', 'Rwanda']; m.subject = j.config.journal.subjects[4]; m.funding = 'none';
+    const m = j.newDraft(); m.authors[0].country = 'RW'; m.articleType = 'research-article'; m.title = 'Digital payments and financial inclusion for small enterprises'; m.abstract = 'We study how mobile money and digital payments support financial inclusion and economic development for small enterprises in Rwanda and wider Africa, using survey data on fintech adoption and productivity.'; m.keywords = ['mobile money', 'fintech', 'Rwanda']; m.subject = j.config.journal.subjects[4]; m.funding = 'none';
     j.addFile(m, { name: 'manuscript.docx', size: 1000, kind: 'manuscript', sha256: 'a'.repeat(64), round: 1 }); j.DECLS.forEach(([k]) => { m.declarations[k] = true; }); j.submit(m); j.state.settings.automation.demoAutopilot = false;
     return { state: m.state, steps: m.timeline.length, logged: j.state.audit.filter(e => e.action === 'demo.autopilot' && e.entity === m.tracking).length }; }, auto);
   { const off = await journey(false); ok(off.state === 'EDITORIAL_SCREENING' && off.logged === 0, 'without the demo autopilot a clean submission stops at editorial screening, a human step (' + off.state + ')'); }
@@ -190,6 +190,18 @@ const ok = (c, m) => { if (c) { passes++; console.log('  ✓', m); } else { fail
   await go('#/about'); { const t = await text(); ok(t.includes('What technology means here') && t.includes('Pure software development') && t.includes('quarterly issues planned'), 'the About page says what technology means for this journal and when it will publish'); }
   const art = await pg.evaluate(() => { const j = JETED, a = j.state.articles[0]; return { r: a.receivedAt, ac: a.acceptedAt, id: a.id }; });
   await go('#/article/' + art.id); { const t = await text(); ok(art.r && art.ac && /Received[\s\S]*Accepted[\s\S]*Published/.test(t), 'article pages show when the paper was received, accepted and published'); }
+  console.log('Article type');
+  await as('a1');
+  const at = await pg.evaluate(() => { const j = JETED, m = j.newDraft(), out = {}; m.authors[0].country = 'RW'; m.title = 'T';
+    const probs = () => j.validateSubmission(m).filter(x => /article type/i.test(x)); out.without = probs().length; m.articleType = 'book-review'; out.with = probs().length;
+    out.research = ['research-article', 'review-article', 'case-study', 'data-paper'].every(k => j.articleTypeIsResearch(k)); out.notResearch = ['policy-brief', 'invited-perspective', 'book-review', 'editorial'].every(k => !j.articleTypeIsResearch(k)); out.unknown = j.articleTypeIsResearch('nonsense');
+    const base = j.state.articles.slice(), mkArt = (n, type) => Array.from({ length: n }, (_, i) => ({ id: 'q' + type + i, title: 't', abstract: 'x'.repeat(60), keywords: ['a', 'b', 'c'], authors: [{ name: 'n', affiliation: 'a', country: 'RW' }], articleType: type, issueId: 'i1', publishedAt: j.now(), doi: null, views: 0 }));
+    const track = () => j.indexingReport().indexes.find(x => x.id === 'doaj').criteria.find(c => c.id === 'track_record').status;
+    j.state.articles = []; out.none = track(); j.state.articles = mkArt(9, 'research-article'); out.nine = track(); j.state.articles = mkArt(10, 'research-article'); out.ten = track(); j.state.articles = mkArt(10, 'book-review'); out.tenReviews = track(); j.state.articles = mkArt(5, 'research-article').concat(mkArt(5, 'editorial')); out.mixed = track();
+    j.state.articles = base; return out; });
+  ok(at.without === 1 && at.with === 0, 'a submission needs an article type');
+  ok(at.research && at.notResearch && !at.unknown, 'case studies, reviews and data papers count as research; briefs, perspectives, book reviews and editorials do not');
+  ok(at.none === 'unknown' && at.nine === 'not_met' && at.ten === 'met' && at.tenReviews === 'not_met' && at.mixed === 'not_met', 'the DOAJ track record counts ten research articles: nine do not, ten do, and book reviews or editorials never count');
   console.log('Automatic decisions');
   const dec = await pg.evaluate(() => {
     const j = JETED, out = {}; j.state.settings.automation.autoDecide = true;

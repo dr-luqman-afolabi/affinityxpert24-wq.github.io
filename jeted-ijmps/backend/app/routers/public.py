@@ -19,6 +19,7 @@ from app import publication, ror
 from app.config import Settings
 from app.deps import Journal, get_conn, get_journal, get_settings_dep
 from app.errors import Problem
+from app.policy import get_policy
 from app.pubmeta import citation, landing
 from app.pubmeta.common import Article
 from app.pubmeta.oai import Provider
@@ -33,6 +34,12 @@ def _article(conn: Connection, settings: Settings, journal: Journal, article_id:
     if not found:
         raise Problem(404, "not_found", "No such article.")
     return found[0]
+
+
+def _type_card(key: str | None) -> dict[str, Any] | None:
+    """The article type as the reader sees it: its name, and whether it is research content. None for articles from before types existed."""
+    found = next((t for t in get_policy().raw["article_types"] if t["key"] == key), None)  # type: ignore[attr-defined]
+    return {"key": found["key"], "name": found["name"], "research": bool(found["research"])} if found else None
 
 
 def _card(a: Article) -> dict[str, Any]:
@@ -62,6 +69,7 @@ def _card(a: Article) -> dict[str, Any]:
         "doi": a.doi,
         "doi_url": a.doi_url,
         "license": a.license,
+        "article_type": _type_card(a.extra.get("article_type")),
         "received_at": a.extra.get("received_at"),
         "revised_at": a.extra.get("revised_at"),
         "accepted_at": a.extra.get("accepted_at"),

@@ -6,6 +6,7 @@ from __future__ import annotations
 
 from html import escape
 
+from app.policy import get_policy
 from app.pubmeta.common import ORCID_RE, Article, one_line, split_name
 
 CSP = "default-src 'none'; style-src 'unsafe-inline'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'"
@@ -84,6 +85,12 @@ def page(a: Article) -> str:
         else ""
     )
     lic = f"<dt>Licence</dt><dd>{escape(a.license)}</dd>"
+    kind = next((t for t in get_policy().raw["article_types"] if t["key"] == a.extra.get("article_type")), None)  # type: ignore[attr-defined]
+    kind_row = (
+        f"<dt>Article type</dt><dd>{escape(kind['name'])}{'' if kind['research'] else ' (not research content)'}</dd>"
+        if kind
+        else ""
+    )
     dates = "".join(
         f"<dt>{label}</dt><dd>{str(v)[:10]}</dd>"
         for label, v in (
@@ -103,6 +110,6 @@ def page(a: Article) -> str:
         f"<p>{escape(one_line(a.journal_title))} · Vol. {a.volume}, No. {a.issue} ({a.year})</p>"
         f"<h1>{escape(one_line(a.title))}</h1>{retr}<ul>{authors}</ul><h2>Abstract</h2>{abstract}"
         f"<p><strong>Keywords:</strong> {keywords}</p>"
-        f"<dl>{dates}<dt>Published</dt><dd>{a.published_at:%Y-%m-%d}</dd>{doi}{lic}</dl>"
+        f"<dl>{kind_row}{dates}<dt>Published</dt><dd>{a.published_at:%Y-%m-%d}</dd>{doi}{lic}</dl>"
         f'<p><a href="{escape(a.pdf_url, quote=True)}">Download PDF</a></p></body></html>'
     )

@@ -115,6 +115,10 @@ def create_app(
                 "credit_roles": sorted(CREDIT_ROLES),
                 "countries": [{"code": c, "name": n} for c, n in policy.countries.items()],
                 "subjects": list(SUBJECTS),
+                "article_types": [
+                    {"key": t["key"], "name": t["name"], "research": t["research"]}
+                    for t in policy.raw["article_types"]  # type: ignore[attr-defined]
+                ],
                 "file_kinds": list(get_args(UploadKind)),
             },
         }

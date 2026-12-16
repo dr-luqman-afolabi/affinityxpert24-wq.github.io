@@ -53,6 +53,7 @@ export type SubmissionRules = {
   credit_roles: string[];
   countries: { code: string; name: string }[];
   subjects: string[];
+  article_types: { key: string; name: string; research: boolean }[];
   file_kinds: string[];
 };
 export type Meta = { submission: SubmissionRules };
@@ -75,6 +76,7 @@ export type ManuscriptDetail = {
   abstract: string;
   keywords: string[];
   subject: string | null;
+  article_type?: string | null;
   jel: string[];
   funding?: string | null;
   draft_version: number;

@@ -20,6 +20,7 @@ export function DetailsStep({ m, rules, reload, go }: StepProps) {
       abstract: String(f.get("abstract")).trim(),
       keywords: splitList(String(f.get("keywords"))),
       subject: String(f.get("subject")) || null,
+      article_type: String(f.get("article_type")) || null,
       jel: splitList(String(f.get("jel"))),
       funding: String(f.get("funding")).trim() || null,
       suggested_reviewers: String(f.get("suggested")).trim() || null,
@@ -54,6 +55,11 @@ export function DetailsStep({ m, rules, reload, go }: StepProps) {
       <select id="subject" name="subject" defaultValue={m.subject ?? ""} required>
         <option value="">Choose…</option>
         {rules.subjects.map((s) => <option key={s}>{s}</option>)}
+      </select>
+      <label htmlFor="article_type">Article type</label>
+      <select id="article_type" name="article_type" defaultValue={m.article_type ?? ""} required>
+        <option value="">Choose…</option>
+        {rules.article_types.map((t) => <option key={t.key} value={t.key}>{t.name}{t.research ? "" : " (not research)"}</option>)}
       </select>
       <label htmlFor="jel">JEL classification codes <span className="muted">(optional, comma-separated)</span></label>
       <input id="jel" name="jel" defaultValue={m.jel.join(", ")} />

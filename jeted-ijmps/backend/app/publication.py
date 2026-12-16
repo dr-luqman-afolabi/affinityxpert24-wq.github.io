@@ -111,6 +111,7 @@ def to_article(row: Any, settings: Settings) -> Article:
         extra={
             "received_at": md.get("received_at"),
             "revised_at": md.get("revised_at"),
+            "article_type": md.get("article_type"),
             "accepted_at": md.get("accepted_at"),
         },
     )
@@ -194,7 +195,7 @@ def snapshot(conn: Connection, ms_id: uuid.UUID) -> dict[str, Any]:
     """What the public record says, taken once. Author e-mail addresses are NOT part of it."""
     m = conn.execute(
         text(
-            "SELECT title, abstract, keywords, subject, jel, funding, received_at, "
+            "SELECT title, abstract, keywords, subject, article_type, jel, funding, received_at, "
             "(SELECT max(decided_at) FROM editorial_decisions WHERE manuscript_id = m.id AND type = 'accept') AS accepted_at, "
             "(SELECT max(at) FROM timeline_events WHERE manuscript_id = m.id AND to_state = 'REVISION_SUBMITTED') AS revised_at "
             "FROM manuscripts m WHERE id = :m"
@@ -212,6 +213,7 @@ def snapshot(conn: Connection, ms_id: uuid.UUID) -> dict[str, Any]:
         "abstract": m.abstract.strip(),
         "keywords": list(m.keywords),
         "subject": m.subject,
+        "article_type": m.article_type,
         "jel": list(m.jel),
         "funding": m.funding,
         "received_at": m.received_at.isoformat() if m.received_at else None,

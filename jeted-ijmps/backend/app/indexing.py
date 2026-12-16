@@ -66,6 +66,14 @@ def verdict(statuses: list[str]) -> str:
     return "ready"
 
 
+def track_record(research_articles: int, first: datetime | None, now: datetime) -> bool | None:
+    """The DOAJ entry rule as the concept note states it: more than a year of publishing, or at least ten research articles.
+    Unknown (None) until something is published."""
+    if first is None:
+        return None
+    return research_articles >= 10 or (now - first).days / MONTH_DAYS > 12
+
+
 def _cfg(journal: Any) -> dict[str, Any]:
     return (journal.settings or {}).get("indexing") or {}
 
@@ -90,6 +98,7 @@ def facts(
     authors = [x for a in arts for x in a.authors]
     with_country = [x.country for x in authors if x.country]
     home = policy.home_country
+    research = sum(1 for a in arts if policy.article_types.get(str(a.extra.get("article_type")), False))
     registered = conn.execute(
         text(
             "SELECT count(DISTINCT d.article_id) FROM doi_deposits d JOIN articles a ON a.id = d.article_id "
@@ -164,6 +173,8 @@ def facts(
         "metadata_complete_share": share(complete),
         "orcid_share": (sum(1 for x in authors if x.orcid) / len(authors)) if authors else None,
         "ror_share": (sum(1 for x in authors if x.ror_id) / len(authors)) if authors else None,
+        "research_articles": research,
+        "doaj_track_record": track_record(research, first, now),
         "author_count": len(authors),
         "author_country_share": (len(with_country) / len(authors)) if authors else None,
         "author_countries": len(set(with_country)) or None,

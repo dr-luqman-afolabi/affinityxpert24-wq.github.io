@@ -620,6 +620,63 @@
     "ZM": "Zambia",
     "ZW": "Zimbabwe"
   },
+  "article_types": [
+    {
+      "key": "research-article",
+      "name": "Research article",
+      "research": true
+    },
+    {
+      "key": "review-article",
+      "name": "Review article",
+      "research": true
+    },
+    {
+      "key": "policy-paper",
+      "name": "Empirical policy paper",
+      "research": true
+    },
+    {
+      "key": "conceptual-paper",
+      "name": "Conceptual paper",
+      "research": true
+    },
+    {
+      "key": "case-study",
+      "name": "Case study",
+      "research": true
+    },
+    {
+      "key": "research-note",
+      "name": "Research note",
+      "research": true
+    },
+    {
+      "key": "data-paper",
+      "name": "Data paper",
+      "research": true
+    },
+    {
+      "key": "policy-brief",
+      "name": "Policy brief",
+      "research": false
+    },
+    {
+      "key": "invited-perspective",
+      "name": "Invited perspective",
+      "research": false
+    },
+    {
+      "key": "book-review",
+      "name": "Book review",
+      "research": false
+    },
+    {
+      "key": "editorial",
+      "name": "Editorial",
+      "research": false
+    }
+  ],
   "home_country": "RW",
   "limits": {
     "reviewer_active_cap": 3,
@@ -943,6 +1000,12 @@
           "fact": "peer_review_public",
           "op": "true",
           "manual": true
+        },
+        {
+          "id": "track_record",
+          "label": "More than a year of publishing, or at least ten open-access research articles",
+          "fact": "doaj_track_record",
+          "op": "true"
         },
         {
           "id": "two_reviewers",

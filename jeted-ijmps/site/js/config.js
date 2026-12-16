@@ -18,17 +18,17 @@ window.JETED_CONFIG = {
     /* Names as supplied by the journal, spellings corrected after a public-web check (to be confirmed by the journal). Affiliation (University of Kigali) as stated by the journal; biographies not yet supplied. */
     /* The concept note names these categories. Lengths are filled in only where we already had a benchmarked range; the rest are for the Editorial Board to set. `research: false` marks content that is not original research (it must be labelled as such, and is not counted when a service asks for research articles). */
     articleTypes: [
-      { name: 'Research article', words: '6,000 to 9,000', research: true, note: 'Original empirical or theoretical work that adds something clear to a named body of literature.' },
-      { name: 'Review article', words: '6,000 to 9,000', research: true, note: 'A systematic or structured review of a defined body of evidence, with the search method reported.' },
-      { name: 'Empirical policy paper', words: '3,000 to 4,500', research: true, note: 'What the evidence means for government, regulators, enterprises or development partners, with the data and method shown.' },
-      { name: 'Conceptual paper', words: 'To be set by the Editorial Board', research: true, note: 'A new framework or argument, grounded in the existing literature.' },
-      { name: 'Case study', words: '4,000 to 6,000', research: true, note: 'One enterprise, programme or policy studied in depth, with the method and evidence set out.' },
-      { name: 'Research note', words: '2,000 to 3,500', research: true, note: 'A single focused result or a replication.' },
-      { name: 'Data paper', words: 'To be set by the Editorial Board', research: true, note: 'A dataset described well enough for others to reuse it, with where it is held.' },
-      { name: 'Policy brief', words: 'To be set by the Editorial Board', research: false, note: 'A short summary for decision makers, always linked to a published article or a study behind it.' },
-      { name: 'Invited perspective', words: 'To be set by the Editorial Board', research: false, note: 'A commissioned view from an expert. Clearly labelled, and not presented as original research.' },
-      { name: 'Book review', words: 'To be set by the Editorial Board', research: false, note: 'A review of a recent book. Labelled as non-research content.' },
-      { name: 'Editorial', words: 'To be set by the Editorial Board', research: false, note: 'Written by the editors. Labelled as non-research content.' }
+      { key: 'research-article', name: 'Research article', words: '6,000 to 9,000', research: true, note: 'Original empirical or theoretical work that adds something clear to a named body of literature.' },
+      { key: 'review-article', name: 'Review article', words: '6,000 to 9,000', research: true, note: 'A systematic or structured review of a defined body of evidence, with the search method reported.' },
+      { key: 'policy-paper', name: 'Empirical policy paper', words: '3,000 to 4,500', research: true, note: 'What the evidence means for government, regulators, enterprises or development partners, with the data and method shown.' },
+      { key: 'conceptual-paper', name: 'Conceptual paper', words: 'To be set by the Editorial Board', research: true, note: 'A new framework or argument, grounded in the existing literature.' },
+      { key: 'case-study', name: 'Case study', words: '4,000 to 6,000', research: true, note: 'One enterprise, programme or policy studied in depth, with the method and evidence set out.' },
+      { key: 'research-note', name: 'Research note', words: '2,000 to 3,500', research: true, note: 'A single focused result or a replication.' },
+      { key: 'data-paper', name: 'Data paper', words: 'To be set by the Editorial Board', research: true, note: 'A dataset described well enough for others to reuse it, with where it is held.' },
+      { key: 'policy-brief', name: 'Policy brief', words: 'To be set by the Editorial Board', research: false, note: 'A short summary for decision makers, always linked to a published article or a study behind it.' },
+      { key: 'invited-perspective', name: 'Invited perspective', words: 'To be set by the Editorial Board', research: false, note: 'A commissioned view from an expert. Clearly labelled, and not presented as original research.' },
+      { key: 'book-review', name: 'Book review', words: 'To be set by the Editorial Board', research: false, note: 'A review of a recent book. Labelled as non-research content.' },
+      { key: 'editorial', name: 'Editorial', words: 'To be set by the Editorial Board', research: false, note: 'Written by the editors. Labelled as non-research content.' }
     ],
     /* Topics from the concept note, shown on the About page. The six subject areas above stay as the submission form's menu. */
     topics: ['economics and development policy', 'enterprise and entrepreneurship', 'SMEs and family businesses', 'corporate strategy and organisational performance', 'finance, banking and capital markets', 'accounting, auditing, taxation and governance', 'fintech and digital financial services', 'artificial intelligence in business and economic decision making', 'digital transformation and platform economies', 'innovation and technology adoption', 'international trade and regional integration', 'industrial policy', 'labour markets and productivity', 'marketing and consumer change', 'supply chains and logistics', 'sustainability and green enterprise', 'the circular economy', 'climate finance', 'public-private partnerships', 'financial inclusion', 'investment and economic institutions', 'data-driven business decisions', 'emerging-market enterprise', 'responsible technological innovation'],

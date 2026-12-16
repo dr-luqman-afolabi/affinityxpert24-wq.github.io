@@ -29,7 +29,7 @@
       o.path.forEach(([st, d, role]) => { tl.push({ at: ago(d), from: prev, to: st, role: role || 'system', actorId: null, note: '' }); prev = st; });
       const at = k => { const e = tl.find(x => x.to === k); return e ? e.at : undefined; };
       const ms = {
-        id: 'm' + S.n, tracking: track, title: o.title, abstract: abs(o.title.toLowerCase()), keywords: o.keywords, subject: o.subject, jel: '', funding: 'None declared (sample)',
+        id: 'm' + S.n, tracking: track, title: o.title, abstract: abs(o.title.toLowerCase()), keywords: o.keywords, subject: o.subject, articleType: o.articleType || 'research-article', jel: '', funding: 'None declared (sample)',
         authors: o.authors || [{ name: users.find(u => u.id === o.author).name, affiliation: users.find(u => u.id === o.author).affiliation, orcid: '', email: '', corresponding: true }],
         submitterId: o.author, state: prev, stateAt: tl[tl.length - 1].at, round: o.round || 1, editorId: o.editor || null,
         files: [{ id: 'f' + S.n, name: 'anonymised-manuscript.pdf', size: 482000 + S.n * 1111, kind: 'manuscript', sha256: J.sha256('sample-file-' + S.n), version: 1, uploadedAt: ago(o.path[0][1]), by: o.author, round: 1, note: 'sample' }],
@@ -82,7 +82,7 @@
         path: [['SUBMITTED', 100], ['TECHNICAL_CHECK', 100], ['EDITORIAL_SCREENING', 99, 'editor'], ['EDITOR_ASSIGNED', 96, 'eic'], ['REVIEWERS_INVITED', 95, 'editor'], ['IN_REVIEW', 90], ['DECISION_PENDING', 60], ['REJECTED', 58, 'editor']],
         reviews: [subm('r1', 95, 62, 'reject'), subm('r3', 95, 60, 'major')], decisions: [{ round: 1, type: 'reject', at: ago(58), by: 'e1', letter: 'SAMPLE: Rejected after review.' }] })
     ];
-    const articles = mss.filter(m => m.state === 'PUBLISHED').map((m, i) => ({ id: 'ar' + (i + 1), msId: m.id, title: m.title, abstract: m.abstract, keywords: m.keywords, subject: m.subject, authors: m.authors.map(a => ({ name: a.name, affiliation: a.affiliation, orcid: '' })), issueId: 'i1', receivedAt: m.milestones.received || null, revisedAt: null, acceptedAt: m.milestones.decision || null, publishedAt: m.milestones.published, doi: null, views: 120 - i * 17, sample: true }));
+    const articles = mss.filter(m => m.state === 'PUBLISHED').map((m, i) => ({ id: 'ar' + (i + 1), msId: m.id, title: m.title, abstract: m.abstract, keywords: m.keywords, subject: m.subject, articleType: m.articleType, authors: m.authors.map(a => ({ name: a.name, affiliation: a.affiliation, orcid: '' })), issueId: 'i1', receivedAt: m.milestones.received || null, revisedAt: null, acceptedAt: m.milestones.decision || null, publishedAt: m.milestones.published, doi: null, views: 120 - i * 17, sample: true }));
     mss.filter(m => m.state === 'PUBLISHED').forEach((m, i) => (m.articleId = 'ar' + (i + 1)));
     const audit = []; // seed log starts empty and is hash-chained from the first demo action
     return {

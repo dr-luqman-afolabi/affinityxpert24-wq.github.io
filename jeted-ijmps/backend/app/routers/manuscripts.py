@@ -150,11 +150,17 @@ class DraftPatch(BaseModel):
     abstract: str | None = Field(None, max_length=5000)
     keywords: list[Annotated[str, Field(min_length=1, max_length=60)]] | None = Field(None, max_length=15)
     subject: str | None = Field(None, max_length=120)
+    article_type: str | None = Field(None, max_length=40)
     jel: list[Annotated[str, Field(min_length=1, max_length=10)]] | None = Field(None, max_length=10)
     funding: str | None = Field(None, max_length=1000)
     suggested_reviewers: str | None = Field(None, max_length=2000)
     excluded_reviewers: str | None = Field(None, max_length=2000)
     if_version: int | None = Field(None, ge=1)
+
+
+def _check_article_type(value: str | None) -> None:
+    if value and value not in get_policy().article_types:
+        raise Problem(422, "unknown_article_type", f"'{value}' is not one of this journal's article types.")
 
 
 class AuthorIn(BaseModel):
@@ -313,7 +319,7 @@ def get_manuscript(
         "view": view,
     }
     if view == "admin":
-        return {**base, "subject": row.subject}
+        return {**base, "subject": row.subject, "article_type": row.article_type}
     if view == "owner" and not any(policy.can(r, "ms.track.own") for r in ctx.roles):
         raise Problem(403, "forbidden", "You do not have permission for this action.")
     show_authors = view == "owner" or any(policy.can(r, "identity.author") for r in ctx.roles)
@@ -322,6 +328,7 @@ def get_manuscript(
         abstract=row.abstract,
         keywords=row.keywords,
         subject=row.subject,
+        article_type=row.article_type,
         jel=row.jel,
         draft_version=row.draft_version,
     )
@@ -440,6 +447,9 @@ def autosave(
             current_version=row.draft_version,
         )
     fields = body.model_dump(exclude_unset=True, exclude={"if_version"})
+    _check_article_type(fields.get("article_type"))
+    if fields.get("article_type") == "":
+        fields["article_type"] = None
     sets, params = [], {"m": ms_id}
     for k, v in fields.items():
         sets.append(f"{k} = :{k}")
@@ -711,6 +721,8 @@ def _submission_problems(conn: Connection, policy: Policy, row: Any) -> list[dic
         p("keywords", f"At least {policy.keywords_min} keywords are required.")
     if not (row.subject or "").strip():
         p("subject", "Choose a subject area.")
+    if not (row.article_type or "").strip():
+        p("article_type", "Choose the article type.")
     authors = conn.execute(
         text(
             "SELECT name, affiliation, country, corresponding, email::text AS email FROM manuscript_authors WHERE manuscript_id = :m"

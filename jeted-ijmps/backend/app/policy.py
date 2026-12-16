@@ -36,6 +36,7 @@ class Policy:
     reminder_ladder: tuple[tuple[str, int], ...]
     countries: dict[str, str]
     home_country: str
+    article_types: dict[str, bool]  # key -> is research content
     raw: dict[str, object]
 
     def can(self, role: str, permission: str) -> bool:
@@ -72,6 +73,7 @@ def load_policy(path: Path | str | None = None) -> Policy:
         reminder_ladder=tuple((x["step"], int(x["offset_days"])) for x in data["reminder_ladder"]),
         countries=dict(data["countries"]),
         home_country=str(data["home_country"]),
+        article_types={t["key"]: bool(t["research"]) for t in data["article_types"]},
         raw=data,
     )
 

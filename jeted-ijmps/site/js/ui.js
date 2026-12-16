@@ -82,7 +82,7 @@
   R.article = function ([id]) {
     const a = J.state.articles.find(x => x.id === id); if (!a) return R.notfound();
     const is = J.state.issues.find(i => i.id === a.issueId);
-    return `<p><a href="#/issues">← Issues</a></p><article class="article"><p class="eyebrow">${esc(is.label)} · ${esc(a.subject)}</p><h1>${esc(a.title)}</h1>
+    return `<p><a href="#/issues">← Issues</a></p><article class="article"><p class="eyebrow">${esc(is.label)} · ${esc(a.subject)}${J.articleType(a.articleType) ? ' · ' + esc(J.articleType(a.articleType).name) + (J.articleType(a.articleType).research ? '' : ' (not research content)') : ''}</p><h1>${esc(a.title)}</h1>
       <p class="authors">${a.authors.map(x => `<span>${esc(x.name)}<small>${esc(x.affiliation)}${x.country ? ', ' + esc(J.countryName(x.country)) : ''}${x.ror ? ' · <a href="https://ror.org/' + esc(x.ror) + '" rel="noopener">ROR</a>' : ''}</small></span>`).join('')}</p>
       ${U.notice('info', 'Sample record. This is not a real publication.')}
       <h2>Abstract</h2><p>${esc(a.abstract)}</p><p>${a.keywords.map(k => `<span class="tag">${esc(k)}</span>`).join('')}</p>
