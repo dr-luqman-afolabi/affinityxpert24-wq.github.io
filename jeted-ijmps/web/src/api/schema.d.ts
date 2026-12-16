@@ -2490,7 +2490,7 @@ export interface paths {
             header?: never;
             path: {
                 article_id: string;
-                fmt: "bibtex" | "ris";
+                fmt: "bibtex" | "ris" | "apa" | "harvard";
             };
             cookie?: never;
         };
@@ -2501,7 +2501,7 @@ export interface paths {
                 header?: never;
                 path: {
                     article_id: string;
-                    fmt: "bibtex" | "ris";
+                    fmt: "bibtex" | "ris" | "apa" | "harvard";
                 };
                 cookie?: never;
             };
@@ -2856,6 +2856,70 @@ export interface paths {
                     content?: never;
                 };
                 409: components["responses"]["Problem"];
+                422: components["responses"]["Problem"];
+            };
+        };
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/admin/indexing": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Indexing readiness. The monitored measures and, for each index, a requirement checklist computed from data this system holds (nothing is sent to any index; unknowns are never reported as met) */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Facts, monitor and per-index checklists */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
+        /** Record what the system cannot see (issues planned per year, board members with country, confirmed statements, application deadlines and documents). Fields omitted are left as they were. */
+        put: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": {
+                        issues_per_year?: number;
+                        facts?: {
+                            [key: string]: boolean;
+                        };
+                        board?: Record<string, never>[];
+                        tracker?: Record<string, never>;
+                    };
+                };
+            };
+            responses: {
+                /** @description The updated report */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
                 422: components["responses"]["Problem"];
             };
         };
