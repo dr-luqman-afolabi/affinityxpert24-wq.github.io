@@ -99,6 +99,7 @@
 
   /* ---------- manuscript state machine (PRD §4.1) ---------- */
   const E = ['editor', 'eic'];
+  const P = ['editor', 'eic', 'production']; /* production staff run the production steps; only the EiC publishes */
   const TRANS = {
     DRAFT: { SUBMITTED: ['author'] },
     SUBMITTED: { TECHNICAL_CHECK: ['system'] },
@@ -111,9 +112,9 @@
     MINOR_REVISION: { REVISION_SUBMITTED: ['author'] },
     MAJOR_REVISION: { REVISION_SUBMITTED: ['author'] },
     REVISION_SUBMITTED: { REVIEWERS_INVITED: E, DECISION_PENDING: E },
-    ACCEPTED: { IN_PRODUCTION: E },
-    IN_PRODUCTION: { PROOFING: E },
-    PROOFING: { SCHEDULED: E },
+    ACCEPTED: { IN_PRODUCTION: P },
+    IN_PRODUCTION: { PROOFING: P },
+    PROOFING: { SCHEDULED: P },
     SCHEDULED: { PUBLISHED: ['eic'] }
   };
   const WITHDRAWABLE = ['SUBMITTED', 'TECHNICAL_CHECK', 'EDITORIAL_SCREENING', 'EDITOR_ASSIGNED', 'REVIEWERS_INVITED', 'IN_REVIEW', 'DECISION_PENDING', 'MINOR_REVISION', 'MAJOR_REVISION', 'REVISION_SUBMITTED'];

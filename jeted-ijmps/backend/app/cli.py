@@ -113,6 +113,34 @@ def run_bounce_command(args: argparse.Namespace) -> int:
     return 0 if ok else 1
 
 
+def run_validate_crossref(xsd: str, deposit_id: str | None) -> int:
+    """Validate the stored Crossref deposits against the OFFICIAL schema file (pass the file the University/Crossref supplies;
+    the schemas it imports must sit next to it). Exit 0 only if every deposit validates."""
+    from pathlib import Path
+
+    from app.pubmeta import crossref
+
+    path = Path(xsd)
+    if not path.is_file():
+        raise SystemExit(f"schema file not found: {xsd}")
+    sql = (
+        "SELECT id, deposit_xml AS xml FROM doi_deposits"
+        + (" WHERE id = CAST(:i AS bigint)" if deposit_id else "")
+        + " ORDER BY id"
+    )
+    with make_engine(get_settings()).connect() as conn:
+        rows = conn.execute(text(sql), {"i": deposit_id} if deposit_id else {}).all()
+    bad = 0
+    for r in rows:
+        errors = crossref.validate_against_xsd(r.xml, path)
+        print(f"{r.id}: {'valid' if not errors else 'INVALID'}")
+        for e in errors[:20]:
+            print("   ", e)
+        bad += bool(errors)
+    print(f"{len(rows) - bad} valid, {bad} invalid")
+    return 1 if bad or not rows else 0
+
+
 def main(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser(prog="jeted")
     sub = ap.add_subparsers(dest="cmd", required=True)
@@ -131,7 +159,12 @@ def main(argv: list[str] | None = None) -> int:
     b.add_argument("--provider-message-id")
     cb = sub.add_parser("clear-bounce", help="the address works again: lift the mail suppression")
     cb.add_argument("--email", required=True)
+    v = sub.add_parser("validate-crossref", help="validate stored Crossref deposits against the official XSD file")
+    v.add_argument("--xsd", required=True, help="path to the Crossref schema (crossref5.3.1.xsd) and its imports")
+    v.add_argument("--deposit", help="only this deposit id")
     args = ap.parse_args(argv)
+    if args.cmd == "validate-crossref":
+        return run_validate_crossref(args.xsd, args.deposit)
     if args.cmd == "worker":
         return run_worker(args.once, args.only)
     if args.cmd in ("record-bounce", "clear-bounce"):

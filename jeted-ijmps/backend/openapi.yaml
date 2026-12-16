@@ -388,28 +388,65 @@ paths:
       parameters: [ { name: item, in: path, required: true, schema: { type: string } } ]
       requestBody: { required: true, content: { application/json: { schema: { type: object, required: [days, reason], properties: { days: { type: integer, minimum: 1, maximum: 60 }, reason: { type: string, minLength: 3 } } } } } }
       responses: { '201': { description: Extension recorded } }
+  /manuscripts/{id}/production:
+    parameters: [ { $ref: '#/components/parameters/Id' } ]
+    get:
+      summary: Production status and galleys. Staff see every galley; the author sees only the proofs they were asked to approve.
+      x-roles: [author, editor, eic, production]
+      responses: { '200': { description: Status }, '404': { $ref: '#/components/responses/Problem' } }
+  /manuscripts/{id}/galleys:
+    parameters: [ { $ref: '#/components/parameters/Id' } ]
+    post:
+      summary: Upload a galley (typeset PDF, optional JATS XML) as a raw body while the manuscript is in production or proofing; scanned like every file
+      x-roles: [editor, eic, production]
+      x-audit: file.upload
+      parameters:
+        - { name: kind, in: query, required: true, schema: { type: string, enum: [galley_pdf, galley_xml] } }
+        - { name: filename, in: query, required: true, schema: { type: string, maxLength: 255 } }
+      requestBody: { required: true, content: { application/octet-stream: { schema: { type: string, format: binary } } } }
+      responses: { '201': { description: Stored (scan status included) }, '409': { $ref: '#/components/responses/Problem' }, '413': { $ref: '#/components/responses/Problem' }, '422': { $ref: '#/components/responses/Problem' } }
   /manuscripts/{id}/production/{step}:
     parameters: [ { $ref: '#/components/parameters/Id' } ]
     post:
-      summary: Production step (start | proof | schedule)
+      summary: Production step. start = ACCEPTED to IN_PRODUCTION (when automation is off); proof = send the newest clean galley to the author (IN_PRODUCTION to PROOFING; in PROOFING it re-sends and voids an earlier approval); schedule = PROOFING to SCHEDULED once the author approved.
       x-roles: [editor, eic, production]
       x-audit: state.transition
       parameters: [ { name: step, in: path, required: true, schema: { type: string, enum: [start, proof, schedule] } } ]
-      responses: { '200': { description: Updated } }
+      responses: { '200': { description: Updated }, '409': { $ref: '#/components/responses/Problem' } }
   /manuscripts/{id}/proofs/approve:
     parameters: [ { $ref: '#/components/parameters/Id' } ]
     post:
-      summary: Author approves proofs; may trigger automatic scheduling and publication per journal policy
+      summary: The submitting author approves ONE exact galley file; a newer galley voids the approval. May trigger automatic scheduling and publication per journal policy.
       x-roles: [author]
       x-audit: proof.approve
-      responses: { '200': { description: Approved } }
+      requestBody: { required: true, content: { application/json: { schema: { type: object, required: [galley_file_id], properties: { galley_file_id: { type: string, format: uuid } } } } } }
+      responses: { '200': { description: 'Approved; published too when the policy allowed' }, '409': { $ref: '#/components/responses/Problem' } }
   /manuscripts/{id}/publish:
     parameters: [ { $ref: '#/components/parameters/Id' } ]
     post:
-      summary: Publish into an issue (also invoked by the system under the EiC automation policy)
-      x-roles: [eic, system]
+      summary: Publish a SCHEDULED manuscript into an issue in preparation (Editor-in-Chief). Creates the article record, the DOI (when the journal has a prefix) and its Crossref deposit.
+      x-roles: [eic]
       x-audit: state.transition
-      responses: { '200': { description: Article created; DOI deposit queued } }
+      requestBody: { required: true, content: { application/json: { schema: { type: object, required: [issue_id], properties: { issue_id: { type: string, format: uuid } } } } } }
+      responses: { '200': { description: Published }, '409': { $ref: '#/components/responses/Problem' } }
+  /issues:
+    get:
+      summary: All issues of the journal, including those in preparation (staff)
+      x-roles: [editor, eic, production]
+      responses: { '200': { description: Issues } }
+    post:
+      summary: Create an issue in preparation. Articles waiting for an issue are then published automatically if the policy allows.
+      x-roles: [eic]
+      x-audit: issue.create
+      requestBody: { required: true, content: { application/json: { schema: { type: object, required: [volume, number, year], properties: { volume: { type: integer }, number: { type: integer }, year: { type: integer } } } } } }
+      responses: { '201': { description: Created }, '409': { $ref: '#/components/responses/Problem' } }
+  /issues/{issue_id}/publish:
+    parameters: [ { name: issue_id, in: path, required: true, schema: { type: string, format: uuid } } ]
+    post:
+      summary: Close an issue (it must hold at least one article); a published issue can never be reopened
+      x-roles: [eic]
+      x-audit: issue.publish
+      responses: { '200': { description: Published }, '409': { $ref: '#/components/responses/Problem' } }
   /analytics/summary:
     get:
       summary: Operational analytics, exact numbers, scoped (editor - own manuscripts; EiC and administrator - the journal). No titles, authors or reviewer names.
@@ -423,10 +460,59 @@ paths:
       responses: { '200': { description: Stats } }
   /public/articles:
     get:
-      summary: Published articles
+      summary: Published articles (frozen records; no manuscript, review or e-mail data)
       security: []
       x-roles: [public]
+      parameters:
+        - { name: issue, in: query, schema: { type: string, format: uuid } }
+        - { name: q, in: query, schema: { type: string, minLength: 2, maxLength: 100 } }
+        - { name: page, in: query, schema: { type: integer, minimum: 1, default: 1 } }
+        - { name: per_page, in: query, schema: { type: integer, minimum: 1, maximum: 50, default: 20 } }
       responses: { '200': { description: Page of articles } }
+  /public/articles/{article_id}:
+    parameters: [ { name: article_id, in: path, required: true, schema: { type: string, format: uuid } } ]
+    get:
+      summary: One published article
+      security: []
+      x-roles: [public]
+      responses: { '200': { description: Article }, '404': { $ref: '#/components/responses/Problem' } }
+  /public/articles/{article_id}/html:
+    parameters: [ { name: article_id, in: path, required: true, schema: { type: string, format: uuid } } ]
+    get:
+      summary: Landing page for people and crawlers, with Google Scholar citation_* meta tags and Dublin Core
+      security: []
+      x-roles: [public]
+      responses: { '200': { description: HTML page, content: { text/html: { schema: { type: string } } } } }
+  /public/articles/{article_id}/cite/{fmt}:
+    parameters:
+      - { name: article_id, in: path, required: true, schema: { type: string, format: uuid } }
+      - { name: fmt, in: path, required: true, schema: { type: string, enum: [bibtex, ris] } }
+    get:
+      summary: Citation export
+      security: []
+      x-roles: [public]
+      responses: { '200': { description: Citation file } }
+  /public/articles/{article_id}/galley/{kind}:
+    parameters:
+      - { name: article_id, in: path, required: true, schema: { type: string, format: uuid } }
+      - { name: kind, in: path, required: true, schema: { type: string, enum: [pdf, xml] } }
+    get:
+      summary: The published galley frozen into the article record (never a newer or unapproved file)
+      security: []
+      x-roles: [public]
+      responses: { '200': { description: File }, '404': { $ref: '#/components/responses/Problem' } }
+  /public/issues:
+    get:
+      summary: Issues that hold at least one article
+      security: []
+      x-roles: [public]
+      responses: { '200': { description: Issues } }
+  /oai:
+    get:
+      summary: OAI-PMH 2.0 (oai_dc). Protocol errors are HTTP 200 with an error element, as the specification requires.
+      security: []
+      x-roles: [public]
+      responses: { '200': { description: OAI-PMH XML } }
   /notifications:
     get:
       summary: The caller's own in-app notifications (newest first; unread count included)
@@ -460,6 +546,33 @@ paths:
       x-roles: [eic, admin]
       x-audit: settings.deadlines
       responses: { '200': { description: Saved } }
+  /admin/settings/publication:
+    get:
+      summary: DOI prefix, ISSN, depositor and licence settings
+      x-roles: [eic, admin]
+      responses: { '200': { description: Settings } }
+    put:
+      summary: Save publication settings. With a DOI prefix the electronic ISSN and depositor name/e-mail are required; the prefix cannot change once DOIs exist.
+      x-roles: [eic, admin]
+      x-audit: settings.publication
+      responses: { '200': { description: Saved }, '409': { $ref: '#/components/responses/Problem' }, '422': { $ref: '#/components/responses/Problem' } }
+  /admin/doi/assign-pending:
+    post:
+      summary: Give DOIs and queue Crossref deposits to articles published while the DOI was pending (needs the prefix)
+      x-roles: [eic, admin]
+      x-audit: doi.assign_pending
+      responses: { '200': { description: Count assigned }, '409': { $ref: '#/components/responses/Problem' } }
+  /admin/doi-deposits:
+    get:
+      summary: Generated Crossref deposits (status, checksum)
+      x-roles: [eic, admin]
+      responses: { '200': { description: Deposits } }
+  /admin/doi-deposits/{deposit_id}/xml:
+    parameters: [ { name: deposit_id, in: path, required: true, schema: { type: integer } } ]
+    get:
+      summary: The frozen deposit XML, to submit to Crossref
+      x-roles: [eic, admin]
+      responses: { '200': { description: XML }, '404': { $ref: '#/components/responses/Problem' } }
   /admin/audit:
     get:
       summary: Audit log with chain verification

@@ -17,7 +17,8 @@ KIND_EXT = {
     "dataset": {"csv", "xlsx", "zip", "txt"},
     "supplementary": {"docx", "pdf", "csv", "xlsx", "zip", "txt"},
 }
-UPLOADABLE_KINDS = frozenset(KIND_EXT)
+UPLOADABLE_KINDS = frozenset(KIND_EXT)  # what AUTHORS may upload
+GALLEY_EXT = {"galley_pdf": {"pdf"}, "galley_xml": {"xml"}}  # what PRODUCTION may upload (never offered to authors)
 _BAD_NAMES = re.compile(r"\.(exe|dll|bat|cmd|com|scr|msi|js|jse|vbs|vbe|ps1|sh|jar|app|lnk|hta|iso)$", re.IGNORECASE)
 _PDF_ACTIVE_ACTIONS = {"/JavaScript", "/Launch", "/SubmitForm", "/ImportData", "/GoToR", "/GoToE", "/Rendition"}
 
@@ -96,13 +97,14 @@ def _pdf_checks(path: Path) -> int:
 def inspect_upload(
     path: Path, filename: str, kind: str, allowed_ext: frozenset[str], max_uncompressed_mb: int = 500
 ) -> FileInfo:
-    if kind not in KIND_EXT:
+    kinds = {**KIND_EXT, **GALLEY_EXT}
+    if kind not in kinds:
         raise FileRejected("bad_kind", "Unknown file kind.")
     ext = extension(filename)
-    if ext not in allowed_ext or ext not in KIND_EXT[kind]:
+    if (ext not in allowed_ext and kind not in GALLEY_EXT) or ext not in kinds[kind]:
         raise FileRejected(
             "type_not_allowed",
-            f"A .{ext or '?'} file is not accepted for '{kind}' (allowed: {', '.join(sorted(KIND_EXT[kind]))}).",
+            f"A .{ext or '?'} file is not accepted for '{kind}' (allowed: {', '.join(sorted(kinds[kind]))}).",
         )
     if path.stat().st_size == 0:
         raise FileRejected("empty", "The file is empty.")
@@ -125,6 +127,8 @@ def inspect_upload(
             if any(_BAD_NAMES.search(n) for n in z.namelist()):
                 raise FileRejected("executable_content", "The archive contains executable or script files.")
         return FileInfo(ext)
+    if ext == "xml":
+        return _xml_galley_checks(path)
     # csv / txt
     sample = path.read_bytes()[:65536]
     if b"\x00" in sample:
@@ -136,3 +140,23 @@ def inspect_upload(
         if exc.start < len(sample) - 4:
             raise FileRejected("encoding", "Text files must be UTF-8.") from exc
     return FileInfo(ext)
+
+
+def _xml_galley_checks(path: Path) -> FileInfo:
+    """A JATS/XML galley: well-formed, no DTD or entities (no entity-expansion or external-file tricks), size-bounded."""
+    from lxml import etree
+
+    if path.stat().st_size > 50 * 1024 * 1024:
+        raise FileRejected("too_large", "An XML galley may be at most 50 MB.")
+    head = path.read_bytes()[:4096].lower()
+    if b"<!doctype" in head or b"<!entity" in head:
+        raise FileRejected("active_content", "XML galleys with a DOCTYPE or entity declarations are not accepted.")
+    try:
+        root = etree.parse(
+            str(path), etree.XMLParser(resolve_entities=False, no_network=True, load_dtd=False, huge_tree=False)
+        ).getroot()
+    except etree.XMLSyntaxError as exc:
+        raise FileRejected("corrupt", "The XML is not well-formed.") from exc
+    if etree.QName(root).localname != "article":
+        raise FileRejected("content_mismatch", "A JATS galley must have an <article> root element.")
+    return FileInfo("xml")

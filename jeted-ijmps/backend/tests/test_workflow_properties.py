@@ -37,6 +37,9 @@ _seq = itertools.count(1)
 def db(db_url: str, app_url: str) -> Iterator[psycopg.Connection]:
     with psycopg.connect(db_url, autocommit=True) as c:
         c.execute("INSERT INTO journals (code, name) VALUES ('JETED', 'JETED') ON CONFLICT DO NOTHING")
+        # These tests are about the STATE MACHINE (this module's database is private). "PUBLISHED needs an article" is a
+        # publication rule with its own tests (test_publication_db.py); here the engine alone moves SCHEDULED -> PUBLISHED.
+        c.execute("ALTER TABLE manuscripts DISABLE TRIGGER published_has_article")
         yield c
 
 
@@ -56,12 +59,27 @@ def submitter(db: psycopg.Connection) -> uuid.UUID:
 
 
 def new_ms(db: psycopg.Connection, submitter: uuid.UUID, state: str) -> uuid.UUID:
-    """INSERT is the only way to start in an arbitrary state (state UPDATEs are guarded), so tests do exactly that."""
-    return db.execute(  # type: ignore[no-any-return]
+    """INSERT is the only way to start in an arbitrary state (state UPDATEs are guarded), so tests do exactly that.
+
+    A manuscript in production also gets what migration 0008 requires for its NEXT step: proofs sent (from IN_PRODUCTION) and
+    approved by the author (from PROOFING), so these tests keep exercising the engine's rules, not the production gate."""
+    ms = db.execute(  # type: ignore[no-any-return]
         "INSERT INTO manuscripts (journal_id, submitter_id, state, tracking_no, title) "
         "VALUES (%s, %s, %s::ms_state, %s, 'T') RETURNING id",
         (journal_id(db), submitter, state, f"JETED-2099-{next(_seq):05d}"),
     ).fetchone()[0]
+    if state in ("IN_PRODUCTION", "PROOFING"):
+        f = db.execute(
+            "INSERT INTO manuscript_files (manuscript_id, kind, version, original_name, size_bytes, sha256, storage_key, scan, uploaded_by) "
+            "VALUES (%s, 'galley_pdf', 1, 'g.pdf', 10, repeat('a', 64), %s, 'clean', %s) RETURNING id",
+            (ms, f"t/{uuid.uuid4()}", submitter),
+        ).fetchone()[0]
+        db.execute(
+            "INSERT INTO production_records (manuscript_id, proofs_sent_at, proofs_file_id, approved_at, approved_by, approved_file_id) "
+            "VALUES (%s, now(), %s, CASE WHEN %s THEN now() END, CASE WHEN %s THEN %s::uuid END, CASE WHEN %s THEN %s::uuid END)",
+            (ms, f, state == "PROOFING", state == "PROOFING", submitter, state == "PROOFING", f),
+        )
+    return ms  # type: ignore[no-any-return]
 
 
 def trace(db: psycopg.Connection, ms: uuid.UUID) -> tuple[str, int, int]:

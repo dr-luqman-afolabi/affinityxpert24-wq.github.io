@@ -51,6 +51,7 @@ def register_upload(
     size: int,
     info: FileInfo,
     ip: str | None,
+    actor_role: str = "author",
 ) -> dict[str, Any]:
     conn.execute(
         text("SELECT 1 FROM manuscripts WHERE id = :m FOR UPDATE"), {"m": manuscript_id}
@@ -88,7 +89,7 @@ def register_upload(
         action="file.upload",
         entity=f"manuscript:{manuscript_id}",
         actor_id=user_id,
-        actor_role="author",
+        actor_role=actor_role,
         journal_id=journal_id,
         detail={"file_id": str(file_id), "kind": kind, "version": version, "sha256": sha256, "size": size},
         ip=ip,
@@ -155,18 +156,19 @@ def finalise_file(
                 journal_id=journal_id,
                 detail={"signature": result.detail, "kind": row["kind_s"], "sha256": row["sha256"]},
             )
+            owner = (
+                row["uploaded_by"] if row["kind_s"].startswith("galley_") else row["submitter_id"]
+            )  # whoever uploaded it
             notify_user(
                 conn,
-                row["submitter_id"],
+                owner,
                 f"A file you uploaded was rejected by the virus scanner ({result.detail}) and was deleted. Please check your computer and upload a clean copy.",
             )
-            email = conn.execute(
-                text("SELECT email::text FROM users WHERE id = :u"), {"u": row["submitter_id"]}
-            ).scalar_one()
+            email = conn.execute(text("SELECT email::text FROM users WHERE id = :u"), {"u": owner}).scalar_one()
             queue_email(
                 conn,
                 to_address=email,
-                to_user_id=row["submitter_id"],
+                to_user_id=owner,
                 template="file_infected",
                 subject="A file you uploaded was rejected",
                 body="Our virus scanner flagged one of your uploaded files and it was deleted. Please scan your computer and upload a clean copy.",

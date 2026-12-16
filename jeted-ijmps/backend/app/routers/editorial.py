@@ -697,6 +697,20 @@ def due_items(
                 row.received_at or row.state_entered_at,
                 base_days["screening"],
             )
+    if state in (
+        "IN_PRODUCTION",
+        "PROOFING",
+    ):  # the clock starts when production starts and is not reset by sending proofs
+        started = conn.execute(
+            text("SELECT started_at FROM production_records WHERE manuscript_id = :m"), {"m": row.id}
+        ).scalar_one_or_none()
+        add(
+            "production",
+            "Copyediting and production",
+            "editor",
+            started or row.state_entered_at,
+            base_days["production"],
+        )
     if state == "DECISION_PENDING":
         add("decision", "Final editorial decision", "editor", row.state_entered_at, base_days["decision"])
     if state == "MINOR_REVISION":

@@ -26,7 +26,8 @@ import psycopg
 import pyotp
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
-from tests.docfiles import make_docx
+from app.pubmeta import crossref
+from tests.docfiles import make_docx, make_pdf
 
 BASE = os.environ.get("JETED_SMOKE_BASE", "http://127.0.0.1:8765")
 DB = os.environ["JETED_SMOKE_DB"]
@@ -507,6 +508,148 @@ def main() -> int:
         jobs.text[:200],
     )
     check(author.get("/admin/jobs").status_code == 403, "author cannot see worker health")
+
+    print("7. B6: production, proofs, automatic publication, public record, DOI deposit, OAI-PMH")
+    pub = {
+        "doi_prefix": "10.99999",
+        "issn_online": "2049-3630",
+        "depositor_name": "University of Kigali",
+        "depositor_email": "JETED@uok.ac.rw",
+    }
+    check(
+        ed.req("PUT", "/admin/settings/publication", json=pub).status_code == 403,
+        "an editor cannot change publication settings",
+    )
+    check(
+        eic.req("PUT", "/admin/settings/publication", json=pub).status_code == 200,
+        "EiC saves DOI prefix, ISSN and depositor",
+    )
+    check(state(db, ms) == "IN_PRODUCTION", "accepted manuscript is already in production (automatic, per policy)")
+    up = ed.c.post(
+        f"/manuscripts/{ms}/galleys",
+        params={"kind": "galley_pdf", "filename": "typeset.pdf"},
+        content=make_pdf(),
+        headers={"x-csrf-token": ed.csrf, "content-type": "application/octet-stream"},
+    )
+    check(
+        up.status_code == 201 and up.json()["scan"] == "clean",
+        "editor uploads the typeset PDF galley (scanned)",
+        up.text[:160],
+    )
+    check(
+        author.c.post(
+            f"/manuscripts/{ms}/galleys",
+            params={"kind": "galley_pdf", "filename": "x.pdf"},
+            content=make_pdf(),
+            headers={"x-csrf-token": author.csrf, "content-type": "application/octet-stream"},
+        ).status_code
+        == 403,
+        "an author cannot upload galleys",
+    )
+    gid = up.json()["id"]
+    check(
+        ed.post(f"/manuscripts/{ms}/production/proof").status_code == 200 and state(db, ms) == "PROOFING",
+        "proofs sent to the author",
+    )
+    seen = author.get(f"/manuscripts/{ms}/production").json()
+    check([g["id"] for g in seen["galleys"]] == [gid], "author sees exactly the proofs to approve")
+    check(author.get(f"/manuscripts/{ms}/files/{gid}/download").status_code == 200, "author downloads the proofs")
+    r = author.post(f"/manuscripts/{ms}/proofs/approve", json={"galley_file_id": str(uuid.uuid4())})
+    check(
+        r.status_code == 409 and r.json()["code"] == "stale_proofs",
+        "approving a file that is not the current proofs is refused",
+    )
+    check(
+        eic.post("/issues", json={"volume": 1, "number": 1, "year": 2027}).status_code == 201, "EiC opens Vol. 1 No. 1"
+    )
+    r = author.post(f"/manuscripts/{ms}/proofs/approve", json={"galley_file_id": gid})
+    check(
+        r.status_code == 200 and r.json()["state"] == "PUBLISHED",
+        "author approves; the policy publishes it automatically",
+        r.text[:160],
+    )
+    art = str(db.execute("SELECT id FROM articles WHERE manuscript_id = %s", (ms,)).fetchone()[0])  # type: ignore[index]
+    anon = httpx.Client(base_url=BASE + "/api/v1", timeout=30)
+    r = anon.get(f"/public/articles/{art}")
+    check(
+        r.status_code == 200 and r.json()["doi"] == "10.99999/jeted.1.1.1",
+        "anonymous reader sees the article with its DOI",
+        r.text[:160],
+    )
+    page = anon.get(f"/public/articles/{art}/html")
+    needed = (
+        "citation_title",
+        "citation_author",
+        "citation_publication_date",
+        "citation_journal_title",
+        "citation_pdf_url",
+        "citation_doi",
+        "citation_issn",
+    )
+    check(
+        page.status_code == 200 and all(f'name="{t}"' in page.text for t in needed),
+        "landing page has the Google Scholar tags",
+        [t for t in needed if t not in page.text],
+    )
+    pdf = anon.get(f"/public/articles/{art}/galley/pdf")
+    check(
+        pdf.status_code == 200
+        and pdf.content.startswith(b"%PDF-")
+        and pdf.headers["content-type"] == "application/pdf",
+        "the PDF galley is public",
+    )
+    bib, ris = anon.get(f"/public/articles/{art}/cite/bibtex"), anon.get(f"/public/articles/{art}/cite/ris")
+    check(
+        bib.status_code == 200 and "@article{" in bib.text and ris.text.startswith("TY  - JOUR"),
+        "BibTeX and RIS export",
+    )
+    oai = anon.get("/oai", params={"verb": "ListRecords", "metadataPrefix": "oai_dc"})
+    check(oai.status_code == 200 and art in oai.text and "<dc:title>" in oai.text, "OAI-PMH ListRecords lists it")
+    check(
+        anon.get("/oai", params={"verb": "Identify"}).text.count("<protocolVersion>2.0</protocolVersion>") == 1,
+        "OAI-PMH Identify",
+    )
+    leaks = [emails["author"], emails["editor"], emails["rev1"], "Dr Ruth Kamau", ms]
+    everything = (
+        page.text
+        + bib.text
+        + ris.text
+        + oai.text
+        + anon.get(f"/public/articles/{art}").text
+        + anon.get("/public/articles").text
+    )
+    check(
+        not any(x in everything for x in leaks),
+        "no e-mail address, reviewer name or manuscript id appears in any public output",
+    )
+    check(
+        anon.get(f"/manuscripts/{ms}/production").status_code == 401
+        and anon.get("/admin/doi-deposits").status_code == 401,
+        "editorial endpoints stay closed to the public",
+    )
+    dep = db.execute("SELECT id, status, deposit_xml FROM doi_deposits WHERE article_id = %s", (art,)).fetchone()
+    xml = eic.get(f"/admin/doi-deposits/{dep[0]}/xml")  # type: ignore[index]
+    check(
+        dep[1] == "pending" and xml.status_code == 200 and crossref.check_structure(xml.text) == [],  # type: ignore[index]
+        "Crossref deposit queued and structurally checked (NOT validated against the official XSD)",
+        crossref.check_structure(xml.text)[:3],
+    )
+    check(author.get("/admin/doi-deposits").status_code == 403, "author cannot read deposits")
+    check(
+        db.execute("SELECT count(*) FROM email_outbox WHERE template = 'published'").fetchone()[0] >= 1,
+        "the author is told it is published",
+    )  # type: ignore[index]
+    check(
+        eic.post(f"/issues/{db.execute('SELECT id FROM issues').fetchone()[0]}/publish").status_code == 200,
+        "EiC closes the issue",
+    )  # type: ignore[index]
+    tl = db.execute(
+        "SELECT actor_role FROM timeline_events WHERE manuscript_id = %s ORDER BY id DESC LIMIT 2", (ms,)
+    ).fetchall()
+    check(
+        [x[0] for x in tl] == ["system", "system"],
+        "the last two transitions (SCHEDULED, PUBLISHED) were made by the automation, audited",
+    )
 
     print("5. Audit trail")
     r = adm.get("/admin/audit")

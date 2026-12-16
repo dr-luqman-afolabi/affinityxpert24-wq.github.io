@@ -149,19 +149,22 @@
     "ACCEPTED": {
       "IN_PRODUCTION": [
         "editor",
-        "eic"
+        "eic",
+        "production"
       ]
     },
     "IN_PRODUCTION": {
       "PROOFING": [
         "editor",
-        "eic"
+        "eic",
+        "production"
       ]
     },
     "PROOFING": {
       "SCHEDULED": [
         "editor",
-        "eic"
+        "eic",
+        "production"
       ]
     },
     "SCHEDULED": {
