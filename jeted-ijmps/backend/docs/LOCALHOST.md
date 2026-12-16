@@ -86,6 +86,6 @@ npm start
 ```
 Open http://localhost:3000.
 
-**3. An author account to test with.** Open the API explorer, call `POST /api/v1/auth/register` (name, email, password), then read the verification link in the database: `psql -U postgres -d jeted_live -c "SELECT to_address, body FROM email_outbox ORDER BY id DESC LIMIT 1"` and open that link's token through `POST /api/v1/auth/verify`. Then sign in at http://localhost:3000/login and use **Start a new submission**.
+**3. An author account to test with.** Open the API explorer, call `POST /api/v1/auth/register` (name, email, password), then read the verification link in the database: `psql -U postgres -d jeted_live -c "SELECT to_address, body FROM email_outbox ORDER BY id DESC LIMIT 1"` copy the `token=` value from the link in that message, and send it to `POST /api/v1/auth/verify-email` in the explorer as `{"token": "..."}`. Then sign in at http://localhost:3000/login and use **Start a new submission**.
 
 Not for Windows: `web/e2e/run-local.sh` and the other `.sh` scripts need bash (Git Bash or WSL). Docker Desktop (`docker compose up` in `backend/`) is a possible shortcut but was never run.
