@@ -746,6 +746,10 @@ export interface paths {
                             /** Format: email */
                             email?: string;
                             orcid?: string;
+                            /** @description ISO 3166-1 alpha-2 code, from policy.json countries (also XK). Required to submit. */
+                            country?: string;
+                            /** @description ROR id: nine characters or its ror.org address; check digits verified offline. Optional. */
+                            ror_id?: string;
                             corresponding?: boolean;
                             credit_roles?: string[];
                         }[];

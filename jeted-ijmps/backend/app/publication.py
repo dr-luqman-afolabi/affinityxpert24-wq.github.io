@@ -85,7 +85,10 @@ def to_article(row: Any, settings: Settings) -> Article:
         title=md["title"],
         abstract=md["abstract"],
         keywords=list(md["keywords"]),
-        authors=[Author(x["name"], x.get("affiliation") or "", x.get("orcid")) for x in md["authors"]],
+        authors=[
+            Author(x["name"], x.get("affiliation") or "", x.get("orcid"), x.get("country"), x.get("ror_id"))
+            for x in md["authors"]
+        ],
         journal_title=pub["journal_title"],
         journal_abbrev=pub["abbrev_title"],
         issn_online=pub["issn_online"],
@@ -194,7 +197,9 @@ def snapshot(conn: Connection, ms_id: uuid.UUID) -> dict[str, Any]:
         {"m": ms_id},
     ).one()
     authors = conn.execute(
-        text("SELECT name, affiliation, orcid FROM manuscript_authors WHERE manuscript_id = :m ORDER BY position"),
+        text(
+            "SELECT name, affiliation, orcid, country, ror_id FROM manuscript_authors WHERE manuscript_id = :m ORDER BY position"
+        ),
         {"m": ms_id},
     ).all()
     return {
@@ -211,6 +216,8 @@ def snapshot(conn: Connection, ms_id: uuid.UUID) -> dict[str, Any]:
                 "name": a.name.strip(),
                 "affiliation": a.affiliation.strip(),
                 "orcid": a.orcid if a.orcid and ORCID_RE.fullmatch(a.orcid) else None,
+                "country": a.country,
+                "ror_id": a.ror_id,
             }
             for a in authors
         ],

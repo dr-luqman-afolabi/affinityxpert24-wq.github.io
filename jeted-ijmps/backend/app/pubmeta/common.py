@@ -23,6 +23,8 @@ class Author:
     name: str
     affiliation: str
     orcid: str | None
+    country: str | None = None  # ISO 3166-1 alpha-2
+    ror_id: str | None = None  # bare 9-character ROR id
 
 
 @dataclass(frozen=True)

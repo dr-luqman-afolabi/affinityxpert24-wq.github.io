@@ -15,7 +15,7 @@ from fastapi import APIRouter, Depends, Query, Request, Response
 from fastapi.responses import HTMLResponse, StreamingResponse
 from sqlalchemy import Connection, text
 
-from app import publication
+from app import publication, ror
 from app.config import Settings
 from app.deps import Journal, get_conn, get_journal, get_settings_dep
 from app.errors import Problem
@@ -41,7 +41,16 @@ def _card(a: Article) -> dict[str, Any]:
         "title": a.title,
         "abstract": a.abstract,
         "keywords": a.keywords,
-        "authors": [{"name": x.name, "affiliation": x.affiliation, "orcid": x.orcid} for x in a.authors],
+        "authors": [
+            {
+                "name": x.name,
+                "affiliation": x.affiliation,
+                "orcid": x.orcid,
+                "country": x.country,
+                "ror": ror.url(x.ror_id) if x.ror_id else None,
+            }
+            for x in a.authors
+        ],
         "issue": {
             "volume": a.volume,
             "number": a.issue,

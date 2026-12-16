@@ -153,7 +153,7 @@ paths:
       summary: Replace the author list of a draft (max 50; ORCID checksum-validated; at most one corresponding author)
       x-roles: [author]
       x-audit: ms.draft.authors
-      requestBody: { required: true, content: { application/json: { schema: { type: object, required: [authors], properties: { authors: { type: array, maxItems: 50, items: { type: object, required: [name], properties: { name: { type: string }, affiliation: { type: string }, email: { type: string, format: email }, orcid: { type: string }, corresponding: { type: boolean }, credit_roles: { type: array, items: { type: string } } } } } } } } } }
+      requestBody: { required: true, content: { application/json: { schema: { type: object, required: [authors], properties: { authors: { type: array, maxItems: 50, items: { type: object, required: [name], properties: { name: { type: string }, affiliation: { type: string }, email: { type: string, format: email }, orcid: { type: string }, country: { type: string, description: 'ISO 3166-1 alpha-2 code, from policy.json countries (also XK). Required to submit.' }, ror_id: { type: string, description: 'ROR id: nine characters or its ror.org address; check digits verified offline. Optional.' }, corresponding: { type: boolean }, credit_roles: { type: array, items: { type: string } } } } } } } } } }
       responses: { '200': { description: Saved }, '404': { $ref: '#/components/responses/Problem' }, '409': { $ref: '#/components/responses/Problem' }, '422': { $ref: '#/components/responses/Problem' } }
   /manuscripts/{id}/declarations:
     parameters: [ { $ref: '#/components/parameters/Id' } ]

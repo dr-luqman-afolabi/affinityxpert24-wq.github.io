@@ -113,6 +113,7 @@ def create_app(
                 "max_file_mb": policy.max_file_mb,
                 "allowed_ext": sorted(policy.allowed_ext),
                 "credit_roles": sorted(CREDIT_ROLES),
+                "countries": [{"code": c, "name": n} for c, n in policy.countries.items()],
                 "subjects": list(SUBJECTS),
                 "file_kinds": list(get_args(UploadKind)),
             },

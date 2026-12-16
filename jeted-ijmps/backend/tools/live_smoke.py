@@ -240,6 +240,7 @@ def main() -> int:
                 {
                     "name": "Amina Uwase",
                     "affiliation": "University of Kigali",
+                    "country": "RW",
                     "email": emails["author"],
                     "corresponding": True,
                     "credit_roles": ["writing-original-draft"],

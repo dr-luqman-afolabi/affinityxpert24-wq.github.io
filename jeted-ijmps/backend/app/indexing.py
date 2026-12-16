@@ -87,6 +87,8 @@ def facts(
         1 for a in arts if len(a.abstract) >= 50 and len(a.keywords) >= 3 and all(x.affiliation for x in a.authors)
     )
     authors = [x for a in arts for x in a.authors]
+    with_country = [x.country for x in authors if x.country]
+    home = policy.home_country
     registered = conn.execute(
         text(
             "SELECT count(DISTINCT d.article_id) FROM doi_deposits d JOIN articles a ON a.id = d.article_id "
@@ -160,6 +162,11 @@ def facts(
         "oai_ok": _oai_ok(conn, settings, journal, arts) if n else None,
         "metadata_complete_share": share(complete),
         "orcid_share": (sum(1 for x in authors if x.orcid) / len(authors)) if authors else None,
+        "ror_share": (sum(1 for x in authors if x.ror_id) / len(authors)) if authors else None,
+        "author_count": len(authors),
+        "author_country_share": (len(with_country) / len(authors)) if authors else None,
+        "author_countries": len(set(with_country)) or None,
+        "intl_author_share": (sum(1 for c in with_country if c != home) / len(with_country)) if with_country else None,
         "history_months": None if first is None else int((now - first).days / MONTH_DAYS),
         "regularity_ok": (issues_12m >= per_year) if per_year else None,
         "issues_last_12m": int(issues_12m),
@@ -212,6 +219,15 @@ def _status(v: float | None, need: float) -> str:
     return "unknown" if v is None else "ok" if v >= need else "watch" if v >= need * 0.8 else "gap"
 
 
+def _intl_value(f: dict[str, Any]) -> str:
+    if f["author_countries"] is None:
+        return "no author countries recorded yet" if f["author_count"] else "no articles yet"
+    return (
+        f"{round(f['intl_author_share'] * 100)}% of authors from outside the home country, "
+        f"{f['author_countries']} countries, country known for {round(f['author_country_share'] * 100)}% of authors"
+    )
+
+
 def monitor(f: dict[str, Any], cfg: dict[str, Any]) -> list[dict[str, Any]]:
     """The measures from the dashboard brief, each with a status of ok, watch, gap, unknown or not_connected."""
 
@@ -254,9 +270,10 @@ def monitor(f: dict[str, Any], cfg: dict[str, Any]) -> list[dict[str, Any]]:
         {
             "key": "intl",
             "label": "International author participation",
-            "value": "author country not collected",
-            "status": "unknown",
-            "detail": "The submission form does not ask for the author's country yet.",
+            "value": _intl_value(f),
+            "status": "unknown" if f["author_countries"] is None else "ok" if f["author_countries"] >= 3 else "watch",
+            "detail": "Authors outside the home country, among published authors with a recorded country. Benchmark used here: authors from at "
+            "least three countries (a project benchmark, not an index rule). Older articles may have no country recorded.",
         },
         {
             "key": "review",

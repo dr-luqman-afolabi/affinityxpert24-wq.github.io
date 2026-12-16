@@ -49,7 +49,7 @@
     reset: () => { if (confirm('Reset all demo data in this browser?')) J.reset(); },
     newdraft: () => { const m = J.newDraft(); go('#/submit/' + m.id); },
     wizgo: el => { const m = ms(curId()); m.wizardStep = +el.dataset.step; J.save(); render(); },
-    addauthor: () => { const m = ms(curId()); m.authors.push({ name: '', affiliation: '', orcid: '', email: '', corresponding: false }); J.save(); render(); },
+    addauthor: () => { const m = ms(curId()); m.authors.push({ name: '', affiliation: '', orcid: '', country: '', ror: '', email: '', corresponding: false }); J.save(); render(); },
     rmauthor: el => { const m = ms(curId()); m.authors.splice(+el.dataset.i, 1); if (!m.authors.some(a => a.corresponding)) m.authors[0].corresponding = true; J.save(); render(); },
     corr: el => { const m = ms(curId()); m.authors.forEach((a, i) => (a.corresponding = i === +el.dataset.i)); J.save(); },
     submitms: el => run(() => { const m = J.submit(ms(el.dataset.id)); go('#/ms/' + m.id); return m; }, m => 'Submitted. Your tracking number is ' + m.tracking + '.'),

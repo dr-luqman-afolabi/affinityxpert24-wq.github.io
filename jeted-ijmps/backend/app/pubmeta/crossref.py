@@ -16,6 +16,7 @@ from pathlib import Path
 
 from lxml import etree
 
+from app import ror
 from app.pubmeta.common import ORCID_RE, Article, paragraphs, split_name, xml_safe
 
 VERSION = "5.3.1"
@@ -99,7 +100,10 @@ def build_deposit(
             _sub(p, "given_name", given)
         _sub(p, "surname", surname)
         if au.affiliation:
-            _sub(_sub(_sub(p, "affiliations"), "institution"), "institution_name", au.affiliation)
+            inst = _sub(_sub(p, "affiliations"), "institution")
+            _sub(inst, "institution_name", au.affiliation)
+            if au.ror_id:
+                _sub(inst, "institution_id", ror.url(au.ror_id), type="ror")
         if au.orcid and ORCID_RE.fullmatch(au.orcid):
             _sub(p, "ORCID", f"https://orcid.org/{au.orcid}")
     abstract = _sub(art, "abstract", ns=JATS)
@@ -209,6 +213,9 @@ def check_structure(xml: str | bytes) -> list[str]:
         want = [t for t in ("given_name", "surname", "affiliations", "ORCID") if _q(NS, t) in kids]
         if kids != [_q(NS, t) for t in want]:
             bad.append("person_name children out of order (given_name, surname, affiliations, ORCID)")
+        for iid in p.iter(_q(NS, "institution_id")):
+            if iid.get("type") != "ror" or ror.normalise(iid.text or "") is None:
+                bad.append("institution_id must be type ror and a valid ROR id")
         orcid = p.findtext(_q(NS, "ORCID"))
         if orcid is not None and not (orcid.startswith("https://orcid.org/") and ORCID_RE.fullmatch(orcid[18:])):
             bad.append("ORCID must be a full https://orcid.org/ URL")

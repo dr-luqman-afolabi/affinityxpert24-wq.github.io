@@ -30,7 +30,8 @@ from app.filepipeline import finalise_file, register_upload
 from app.files import FileRejected, inspect_upload, safe_display_name
 from app.mailer import queue_email
 from app.orcid import orcid_valid
-from app.policy import Policy
+from app.policy import Policy, get_policy
+from app.ror import normalise as ror_normalise
 from app.workflow import notify_role, transition
 
 log = logging.getLogger("jeted.manuscripts")
@@ -162,8 +163,30 @@ class AuthorIn(BaseModel):
     affiliation: str = Field("", max_length=300)
     email: EmailStr | None = None
     orcid: str | None = None
+    country: str | None = None
+    ror_id: str | None = None
     corresponding: bool = False
     credit_roles: list[str] = Field(default_factory=list, max_length=14)
+
+    @field_validator("country")
+    @classmethod
+    def _country(cls, v: str | None) -> str | None:
+        if v in (None, ""):
+            return None
+        code = v.strip().upper()
+        if code not in get_policy().countries:
+            raise ValueError("not a recognised country code (use the two-letter ISO 3166-1 code)")
+        return code
+
+    @field_validator("ror_id")
+    @classmethod
+    def _ror(cls, v: str | None) -> str | None:
+        if v in (None, ""):
+            return None
+        found = ror_normalise(v)
+        if found is None:
+            raise ValueError("not a valid ROR id (nine characters, for example 03vek6s52, or its ror.org address)")
+        return found
 
     @field_validator("orcid")
     @classmethod
@@ -309,7 +332,7 @@ def get_manuscript(
             dict(a)
             for a in conn.execute(
                 text(
-                    "SELECT name, affiliation, email::text AS email, orcid, corresponding, credit_roles FROM manuscript_authors WHERE manuscript_id = :m ORDER BY position"
+                    "SELECT name, affiliation, email::text AS email, orcid, country, ror_id, corresponding, credit_roles FROM manuscript_authors WHERE manuscript_id = :m ORDER BY position"
                 ),
                 {"m": ms_id},
             ).mappings()
@@ -454,7 +477,7 @@ def put_authors(
     for pos, a in enumerate(body.authors, start=1):
         conn.execute(
             text(
-                "INSERT INTO manuscript_authors (manuscript_id, position, name, affiliation, email, orcid, corresponding, credit_roles) VALUES (:m, :p, :n, :a, :e, :o, :c, :r)"
+                "INSERT INTO manuscript_authors (manuscript_id, position, name, affiliation, email, orcid, country, ror_id, corresponding, credit_roles) VALUES (:m, :p, :n, :a, :e, :o, :y, :i, :c, :r)"
             ),
             {
                 "m": ms_id,
@@ -463,6 +486,8 @@ def put_authors(
                 "a": a.affiliation.strip(),
                 "e": a.email,
                 "o": a.orcid,
+                "y": a.country,
+                "i": a.ror_id,
                 "c": a.corresponding,
                 "r": a.credit_roles,
             },
@@ -688,7 +713,7 @@ def _submission_problems(conn: Connection, policy: Policy, row: Any) -> list[dic
         p("subject", "Choose a subject area.")
     authors = conn.execute(
         text(
-            "SELECT name, affiliation, corresponding, email::text AS email FROM manuscript_authors WHERE manuscript_id = :m"
+            "SELECT name, affiliation, country, corresponding, email::text AS email FROM manuscript_authors WHERE manuscript_id = :m"
         ),
         {"m": row.id},
     ).all()
@@ -697,6 +722,8 @@ def _submission_problems(conn: Connection, policy: Policy, row: Any) -> list[dic
     for i, a in enumerate(authors, start=1):
         if not a.name.strip() or not a.affiliation.strip():
             p(f"authors.{i}", "Every author needs a name and an affiliation.")
+        elif not a.country:
+            p(f"authors.{i}", "Every author needs a country (the country of the institution named).")
     if authors and not any(a.corresponding for a in authors):
         p("authors", "Mark one author as the corresponding author.")
     if authors and any(a.corresponding and not a.email for a in authors):

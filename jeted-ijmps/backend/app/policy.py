@@ -34,6 +34,8 @@ class Policy:
     automation_defaults: dict[str, bool]
     default_deadlines_days: dict[str, int]
     reminder_ladder: tuple[tuple[str, int], ...]
+    countries: dict[str, str]
+    home_country: str
     raw: dict[str, object]
 
     def can(self, role: str, permission: str) -> bool:
@@ -68,6 +70,8 @@ def load_policy(path: Path | str | None = None) -> Policy:
         automation_defaults={k: bool(v) for k, v in data["automation_defaults"].items()},
         default_deadlines_days=dict(data["default_deadlines_days"]),
         reminder_ladder=tuple((x["step"], int(x["offset_days"])) for x in data["reminder_ladder"]),
+        countries=dict(data["countries"]),
+        home_country=str(data["home_country"]),
         raw=data,
     )
 

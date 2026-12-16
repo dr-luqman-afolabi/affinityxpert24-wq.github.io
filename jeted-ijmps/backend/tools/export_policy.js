@@ -32,6 +32,9 @@ const out = {
   reminder_ladder: J.LADDER.map(([step, offset_days]) => ({ step, offset_days })),
   review_mode_default: seed.settings.reviewMode,
   automation_defaults: seed.settings.automation,
+  // ISO 3166-1 country list for the author country field, and the journal's home country (the base for "international" authors).
+  countries: J.config.countries,
+  home_country: J.config.journal.homeCountry,
   limits: { reviewer_active_cap: J.config.limits.reviewerCap, max_file_mb: J.config.limits.maxFileMB, allowed_ext: J.config.limits.allowedExt },
   // Per-index readiness checklists (summarised from public guidance; see J.INDEXES). The backend evaluates the same data.
   indexing: J.INDEXES,

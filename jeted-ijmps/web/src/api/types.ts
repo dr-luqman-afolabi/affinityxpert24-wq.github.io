@@ -51,6 +51,7 @@ export type SubmissionRules = {
   max_file_mb: number;
   allowed_ext: string[];
   credit_roles: string[];
+  countries: { code: string; name: string }[];
   subjects: string[];
   file_kinds: string[];
 };
@@ -60,6 +61,8 @@ export type DraftAuthor = {
   affiliation: string;
   email: string | null;
   orcid: string | null;
+  country?: string | null;
+  ror_id?: string | null;
   corresponding: boolean;
   credit_roles: string[];
 };

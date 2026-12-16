@@ -89,6 +89,7 @@ def fill_draft(a: Actor, ms: str, *, docx: bytes | None = None, filename: str = 
                 {
                     "name": "Amina Uwase",
                     "affiliation": "University of Kigali",
+                    "country": "RW",
                     "email": a.email,
                     "corresponding": True,
                     "credit_roles": ["writing-original-draft"],

@@ -5,11 +5,11 @@ import type { DraftAuthor } from "@/api/types";
 import type { StepProps } from "./Wizard";
 import { Messages } from "./Messages";
 
-const blank = (): DraftAuthor => ({ name: "", affiliation: "", email: "", orcid: "", corresponding: false, credit_roles: [] });
+const blank = (): DraftAuthor => ({ name: "", affiliation: "", email: "", orcid: "", country: "", ror_id: "", corresponding: false, credit_roles: [] });
 
 export function AuthorsStep({ m, rules, me, reload, go }: StepProps) {
   const [rows, setRows] = useState<DraftAuthor[]>(() => {
-    if (m.authors?.length) return m.authors.map((a) => ({ ...a, email: a.email ?? "", orcid: a.orcid ?? "" }));
+    if (m.authors?.length) return m.authors.map((a) => ({ ...a, email: a.email ?? "", orcid: a.orcid ?? "", country: a.country ?? "", ror_id: a.ror_id ?? "" }));
     return [{ ...blank(), name: me.user?.name ?? "", email: me.user?.email ?? "", corresponding: true }];
   });
   const [error, setError] = useState("");
@@ -38,6 +38,8 @@ export function AuthorsStep({ m, rules, me, reload, go }: StepProps) {
       affiliation: a.affiliation.trim(),
       email: a.email?.trim() || null,
       orcid: a.orcid?.trim() || null,
+      country: a.country || null,
+      ror_id: a.ror_id?.trim() || null,
       corresponding: a.corresponding,
       credit_roles: a.credit_roles,
     }));
@@ -67,6 +69,15 @@ export function AuthorsStep({ m, rules, me, reload, go }: StepProps) {
           <input id={`ae${i}`} type="email" value={a.email ?? ""} onChange={(e) => set(i, { email: e.target.value })} />
           <label htmlFor={`ao${i}`}>ORCID iD <span className="muted">(optional, e.g. 0000-0002-1825-0097)</span></label>
           <input id={`ao${i}`} value={a.orcid ?? ""} onChange={(e) => set(i, { orcid: e.target.value })} />
+          <label htmlFor={`ac${i}`}>Country of the institution</label>
+          <select id={`ac${i}`} value={a.country ?? ""} onChange={(e) => set(i, { country: e.target.value })} required>
+            <option value="">Choose a country</option>
+            {rules.countries.map((c) => (
+              <option key={c.code} value={c.code}>{c.name}</option>
+            ))}
+          </select>
+          <label htmlFor={`ar${i}`}>ROR id <span className="muted">(optional, e.g. 03vek6s52, from ror.org)</span></label>
+          <input id={`ar${i}`} value={a.ror_id ?? ""} onChange={(e) => set(i, { ror_id: e.target.value })} />
           <label><input type="radio" name="corresponding" checked={a.corresponding} onChange={() => setCorresponding(i)} /> Corresponding author</label>
           <details>
             <summary>Contribution roles (CRediT) — {a.credit_roles.length} selected</summary>

@@ -241,12 +241,26 @@ const ok = (c, m) => { if (!c) throw new Error(m || "assertion failed"); };
       await page.getByRole("button", { name: /2\. Authors/ }).click();
       ok((await page.getByLabel("Full name").first().inputValue()).length > 0, "prefilled name");
       await page.getByLabel("Affiliation").first().fill("University of Kigali");
+      await page.getByLabel("Country of the institution").first().selectOption("RW");
+      await page.getByLabel("ROR id").first().fill("https://ror.org/03vek6s52");
       await page.getByRole("button", { name: "Add another author" }).click();
       await page.getByLabel("Full name").nth(1).fill("Jean Claude Habimana");
       await page.getByLabel("Affiliation").nth(1).fill("University of Rwanda");
+      await page.getByLabel("Country of the institution").nth(1).selectOption("KE");
       await page.getByLabel("ORCID iD").nth(1).fill("0000-0002-1825-0097");
       await page.getByRole("button", { name: "Save and continue" }).click();
       await page.getByLabel("File type").waitFor();
+    });
+    await check("a malformed ROR id is refused with a message, and a valid one is kept in its short form", async () => {
+      await page.getByRole("button", { name: /2\. Authors/ }).click();
+      await page.getByLabel("ROR id").first().fill("03vek6s53");
+      await page.getByRole("button", { name: "Save and continue" }).click();
+      await page.locator("main [role=alert]").waitFor();
+      await page.getByLabel("ROR id").first().fill("03vek6s52");
+      await page.getByRole("button", { name: "Save and continue" }).click();
+      await page.getByLabel("File type").waitFor();
+      await page.getByRole("button", { name: /2\. Authors/ }).click();
+      ok((await page.getByLabel("ROR id").first().inputValue()) === "03vek6s52" && (await page.getByLabel("Country of the institution").nth(1).inputValue()) === "KE", "country and the short ROR id come back from the server");
     });
     await check("an invalid ORCID is refused with a message", async () => {
       await page.getByRole("button", { name: /2\. Authors/ }).click();

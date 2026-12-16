@@ -10,10 +10,17 @@
 
 ## Not built (still open from the brief)
 * Citation performance and citation counts: needs an OpenAlex or Crossref feed; the network allow-list here excludes them. Shown as "not connected".
-* International author participation: the submission form does not collect the author's country; shown as unknown until it does.
-* ROR identifiers: authors have no ROR field in the submission form.
+* (Built since, see below) International author participation and ROR identifiers.
 * Social media announcements, email alerts to subscribers (needs a subscriber list, consent and unsubscribe), institutional repository records, article-level download statistics, and university research performance reports.
 * Checking links to other websites; broken-link checks cover our own pages and feed only.
 
 ## Sources and caveats
 The per-index requirements are summarised from public guidance found through search summaries on 2026-12-16 (Scopus content policy, DOAJ application guide, AJOL resources page and the Clarivate evaluation pages); the full policy texts were not read. Items labelled "project benchmark" (a board spanning 3 countries, 95% metadata completeness, 90-day review turnaround) are this project's own targets, not any index's rule. Every checklist must be re-checked against the index's own page before applying. Nothing here can guarantee indexing, and improvements in university rankings cannot be guaranteed.
+
+## Author country and ROR (added)
+* **Collected**: every author on the submission form gives the country of their institution (required to submit; ISO 3166-1 list of 250 entries with Kosovo as XK, one source in `site/js/config.js`, exported to `policy.json`, served to the web form through `/meta`) and may give a ROR id (optional). Migration `0011` adds `country` and `ror_id` to `manuscript_authors` with CHECK constraints.
+* **Checked offline**: a ROR id is nine characters with two check digits (ISO 7064 mod 97-10 over the six body characters). The rule was checked against eight published ids and every one-character slip in them is caught by a test. The id is stored in short form; `https://ror.org/...` and `ror.org/...` are accepted. **Not checked**: that the id exists, or that it belongs to the institution the author typed. That needs the ROR registry, which this system does not contact.
+* **Carried through**: the frozen snapshot of the published article holds both fields, the public article record shows them, and the Crossref deposit puts the ROR in `institution_id type="ror"` after `institution_name` (the position in the official 5.3.1 schema is **unverified**: the XSD could not be downloaded; the structural checker enforces our reading). No Google Scholar tag exists for ROR, so none is emitted.
+* **Measured**: the dashboard row "International author participation" now reports the share of published authors outside the home country (Rwanda), the number of author countries and how many authors have a country on record. Status is unknown with no data, watch below three countries, ok at three or more. Three countries is a project benchmark, not an index rule. Scopus and Web of Science gained a "published authors come from several countries" checklist line on the same benchmark.
+* **Older records**: articles and drafts created before this change have no country. They count as unknown, never as domestic.
+* **Not done**: filling the University's own ROR id in automatically (the concept note says the authoritative id was not confirmed), looking ids up, or prefilling an author's country from their profile.

@@ -62,6 +62,7 @@ const ok = (c, m) => { if (c) { passes++; console.log('  ✓', m); } else { fail
   await pg.fill('[data-bind=abstract]', 'This study examines how mobile money and digital finance affect enterprise growth and economic development among small firms in Rwanda using survey data.');
   await pg.fill('[data-bind=keywords]', 'mobile money, enterprise, growth'); await pg.selectOption('[data-bind=subject]', 'Finance and financial inclusion');
   await click('text=Next →'); ok((await text()).includes('Corresponding author'), 'authors step shows corresponding author');
+  await pg.selectOption('[data-author="0.country"]', 'RW'); await pg.fill('[data-author="0.ror"]', '03vek6s52');
   await click('text=Next →');
   fs.writeFileSync('/tmp/blind.docx', 'anonymised manuscript body'); await pg.setInputFiles('#filein', '/tmp/blind.docx'); await pg.waitForSelector('td code');
   ok((await text()).includes('v1'), 'file recorded with version and checksum');
@@ -126,7 +127,7 @@ const ok = (c, m) => { if (c) { passes++; console.log('  ✓', m); } else { fail
   console.log('Automation');
   await go('');
   const journey = auto => pg.evaluate(a => { const j = JETED; j.state.settings.automation.demoAutopilot = a; const u = j.register({ name: 'Auto Tester', email: 'auto-' + a + '@example.org', affiliation: 'University of Kigali', orcid: '', role: 'author', keywords: '', agree: true }); j.verifyEmail(u.token);
-    const m = j.newDraft(); m.title = 'Digital payments and financial inclusion for small enterprises'; m.abstract = 'We study how mobile money and digital payments support financial inclusion and economic development for small enterprises in Rwanda and wider Africa, using survey data on fintech adoption and productivity.'; m.keywords = ['mobile money', 'fintech', 'Rwanda']; m.subject = j.config.journal.subjects[4]; m.funding = 'none';
+    const m = j.newDraft(); m.authors[0].country = 'RW'; m.title = 'Digital payments and financial inclusion for small enterprises'; m.abstract = 'We study how mobile money and digital payments support financial inclusion and economic development for small enterprises in Rwanda and wider Africa, using survey data on fintech adoption and productivity.'; m.keywords = ['mobile money', 'fintech', 'Rwanda']; m.subject = j.config.journal.subjects[4]; m.funding = 'none';
     j.addFile(m, { name: 'manuscript.docx', size: 1000, kind: 'manuscript', sha256: 'a'.repeat(64), round: 1 }); j.DECLS.forEach(([k]) => { m.declarations[k] = true; }); j.submit(m); j.state.settings.automation.demoAutopilot = false;
     return { state: m.state, steps: m.timeline.length, logged: j.state.audit.filter(e => e.action === 'demo.autopilot' && e.entity === m.tracking).length }; }, auto);
   { const off = await journey(false); ok(off.state === 'EDITORIAL_SCREENING' && off.logged === 0, 'without the demo autopilot a clean submission stops at editorial screening, a human step (' + off.state + ')'); }
@@ -153,6 +154,28 @@ const ok = (c, m) => { if (c) { passes++; console.log('  ✓', m); } else { fail
   const cite = await pg.evaluate(() => { const j = JETED, a = j.state.articles[0]; if (!a) return null; j.state.articles[0].authors = [{ name: 'Dr Amina Uwase', affiliation: 'UoK' }, { name: 'Jean-Paul Habimana', affiliation: 'UoK' }]; j.save(); return a.id; });
   if (cite) { await go('#/article/' + cite); const t = await pg.evaluate(() => [document.getElementById('cite-apa').textContent, document.getElementById('cite-harvard').textContent]);
     ok(/^Uwase, A\., & Habimana, J\.-P\. \(\d{4}\)\. /.test(t[0]) && /^Uwase, A\. and Habimana, J\.-P\. \(\d{4}\) \u2018/.test(t[1]), 'articles offer APA and Harvard citations alongside BibTeX and RIS'); }
+  console.log('Author country and ROR');
+  await as('a1');
+  const cr = await pg.evaluate(() => { const j = JETED, out = {};
+    out.ror = ['03vek6s52', 'https://ror.org/042nb2s44', 'ror.org/052gg0110/', '03VEK6S52'].map(x => j.rorId(x));
+    out.badRor = ['03vek6s53', '', 'hello', '13vek6s52', '03vek6s5', '03vekis52'].map(x => j.rorId(x));
+    out.countries = Object.keys(j.config.countries).length; out.home = j.config.journal.homeCountry; out.rw = j.countryName('RW');
+    const m = j.newDraft(); m.title = 'T'; const probs = () => j.validateSubmission(m).filter(x => /country|ROR/.test(x));
+    out.noCountry = probs().length; m.authors[0].country = 'RW'; out.withCountry = probs().length; m.authors[0].ror = 'nonsense'; out.badRorProblem = probs().length; m.authors[0].ror = '03vek6s52'; out.goodRor = probs().length;
+    const base = j.state.articles.slice(); j.state.articles = []; out.none = j.indexingReport().monitor.find(x => x.key === 'intl').status;
+    const art = (cs) => ({ id: 'z' + cs.join(''), title: 't', abstract: 'x'.repeat(60), keywords: ['a', 'b', 'c'], authors: cs.map(c => ({ name: 'n', affiliation: 'a', country: c })), issueId: 'i1', publishedAt: j.now(), doi: null, views: 0 });
+    j.state.articles = [art(['RW', 'RW'])]; const one = j.indexingReport().monitor.find(x => x.key === 'intl'); out.oneStatus = one.status; out.oneValue = one.value;
+    j.state.articles = [art(['RW', 'KE']), art(['NG', ''])]; const three = j.indexingReport().monitor.find(x => x.key === 'intl'); out.threeStatus = three.status; out.threeValue = three.value;
+    const sc = j.indexingReport().indexes.find(x => x.id === 'scopus').criteria.find(x => x.id === 'intl_authors'); out.scopusIntl = sc.status;
+    j.state.articles = base; return out; });
+  ok(cr.ror.every(x => x && /^0[0-9a-z]{8}$/.test(x)) && cr.ror[3] === '03vek6s52' && cr.badRor.every(x => x === null), 'ROR ids are checked offline, including the check digits, and accept the ror.org address forms');
+  ok(cr.countries === 250 && cr.home === 'RW' && cr.rw === 'Rwanda', 'the country list has 250 entries and the home country is Rwanda');
+  ok(cr.noCountry === 1 && cr.withCountry === 0 && cr.badRorProblem === 1 && cr.goodRor === 0, 'a submission needs a country for every author, and a malformed ROR id is refused');
+  ok(cr.none === 'unknown' && cr.oneStatus === 'watch' && /^0% of authors from outside the home country, 1 countries/.test(cr.oneValue) && cr.threeStatus === 'ok' && /^67% of authors from outside the home country, 3 countries, country known for 75% of authors/.test(cr.threeValue) && cr.scopusIntl === 'met', 'international participation: unknown without data, watch below three countries, ok at three; the share counts only authors with a country');
+  await as('eic');
+  const pubA = await pg.evaluate(() => { const j = JETED; const ms = { id: 'qq', title: 'T', abstract: 'x'.repeat(60), keywords: ['a', 'b', 'c'], subject: 's', authors: [{ name: 'N', affiliation: 'A', orcid: '', country: 'KE', ror: 'https://ror.org/03vek6s52' }], state: 'SCHEDULED', stateAt: 0, timeline: [], milestones: {}, tracking: 'JETED-Q', decisions: [], reviews: [] };
+    try { j.state.manuscripts.push(ms); const art = j.publish(ms, j.state.issues[0].id); return art.authors[0]; } catch (e) { return { error: e.message }; } });
+  ok(pubA.country === 'KE' && pubA.ror === '03vek6s52', 'the published record keeps each author\'s country and normalised ROR id' + (pubA.error ? ' (' + pubA.error + ')' : ''));
   console.log('Automatic decisions');
   const dec = await pg.evaluate(() => {
     const j = JETED, out = {}; j.state.settings.automation.autoDecide = true;
