@@ -79,6 +79,14 @@
       <p><a class="btn primary" href="#/portal">Go to the Author Portal</a></p>`;
   };
 
+  R.board = function () {
+    const j = C.journal, eic = j.editorInChief, board = j.board || [];
+    return `<h1>Editorial board</h1><p>${esc(j.name)}</p>
+      ${U.card('Editor-in-Chief', `<p><strong>${esc(eic.name)}</strong></p>`)}
+      ${U.card('Editorial board members', board.length ? `<ul>${board.map(b => `<li><strong>${esc(b.name)}</strong></li>`).join('')}</ul>` : '<p class="muted">To be announced.</p>')}
+      <p class="muted">Affiliations and short biographies will be added when the journal supplies them.</p>`;
+  };
+
   R.policies = function () {
     const dr = '<span class="chip amber">DRAFT — requires institutional approval</span>';
     return `<h1>Policies</h1>${U.notice('warn', 'The policy text below is a working draft for the Editor-in-Chief and the University to review. It is not yet an approved policy.')}

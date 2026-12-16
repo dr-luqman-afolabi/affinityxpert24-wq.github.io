@@ -15,6 +15,9 @@ window.JETED_CONFIG = {
     short: 'JETED',
     issn: 'ISSN to be assigned',
     license: 'CC BY 4.0 (default, subject to institutional decision D10)',
+    /* Names as supplied by the journal, spellings corrected after a public-web check (to be confirmed by the journal). Affiliations have not been supplied, so none are shown. */
+    editorInChief: { name: 'Dr Luqman Afolabi' },
+    board: [{ name: 'Prof. Ogechi Adeola' }, { name: 'Prof. Nnamdi Madichie' }, { name: 'Prof. James Baba Abugre' }, { name: 'Prof. George Kimathi' }],
     scope: ['enterprise', 'entrepreneurship', 'msme', 'sme', 'technology', 'digital', 'fintech', 'finance',
             'economic', 'development', 'trade', 'innovation', 'artificial intelligence', 'productivity',
             'financial inclusion', 'mobile money', 'africa', 'regional', 'policy', 'labour', 'remittances',

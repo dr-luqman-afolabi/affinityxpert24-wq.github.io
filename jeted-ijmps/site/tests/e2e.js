@@ -41,6 +41,8 @@ const ok = (c, m) => { if (c) { passes++; console.log('  ✓', m); } else { fail
   console.log('Public portal');
   await go(''); ok((await text()).includes('Journal of Enterprise, Technology and Economic Development'), 'home renders journal name');
   ok((await text()).includes('Prototype with sample data'), 'sample-data banner shown');
+  await go('#/board'); { const t = await text(); ok(t.includes('Dr Luqman Afolabi') && ['Ogechi Adeola', 'Nnamdi Madichie', 'James Baba Abugre', 'George Kimathi'].every(n => t.includes(n)), 'editorial board page lists the Editor-in-Chief and the four board members'); }
+  ok((await pg.innerText('#hdr nav')).includes('Editorial board'), 'main navigation links to the editorial board');
   await go('#/issues'); ok((await pg.$$('.artcard')).length === 4, '4 sample articles in Vol. 1 No. 1');
   await go('#/article/ar1'); await click('text=BibTeX'); ok((await pg.innerText('#cite-bib')).includes('@article'), 'BibTeX citation export works');
   await go('#/stats'); ok((await text()).includes('acceptance rate'), 'public statistics page renders');
