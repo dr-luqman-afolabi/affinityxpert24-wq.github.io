@@ -201,10 +201,11 @@ def main() -> int:
             (uid[k], ["enterprise", "digital payments"]),
         )
     staff: dict[str, Session] = {}
+    mfa_secrets: dict[str, str] = {}
     for k in ("editor", "eic"):
         s = Session(k)
         check(s.login(emails[k], PW)["status"] == "mfa_enrollment_required", f"{k} is forced to enrol MFA")
-        s.enrol_mfa()
+        mfa_secrets[k] = s.enrol_mfa()
         staff[k] = s
     author, other = Session("author"), Session("author2")
     author.login(emails["author"], PW)
@@ -704,6 +705,25 @@ def main() -> int:
         "SELECT count(*) FROM audit_events WHERE entity = %s AND action = 'state.transition'", (f"manuscript:{ms}",)
     ).fetchone()[0]  # type: ignore[index]
     check(n_t == n_a and n_t > 0, f"every transition has both a timeline row and an audit row ({n_t} = {n_a})")
+    if export := os.environ.get(
+        "JETED_SMOKE_EXPORT"
+    ):  # DEV ONLY: lets the web end-to-end test sign in as the accounts made here
+        import json
+
+        art = db.execute("SELECT id::text FROM articles ORDER BY published_at DESC LIMIT 1").fetchone()
+        Path(export).write_text(
+            json.dumps(
+                {
+                    "password": PW,
+                    "author": emails["author"],
+                    "editor": emails["editor"],
+                    "eic": emails["eic"],
+                    "eic_mfa_secret": mfa_secrets["eic"],
+                    "manuscript_id": ms,
+                    "article_id": art[0] if art else None,
+                }
+            )
+        )
     for who, s in (("author", author), ("editor", ed), ("eic", eic), ("admin", adm)):
         s.post("/auth/logout")
     check(author.get("/me").status_code == 401, "after logout the session is dead")
