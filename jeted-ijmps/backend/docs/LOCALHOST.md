@@ -48,3 +48,44 @@ npm run build && npm start                       # http://localhost:3000
 * The browser talks only to `localhost:3000`; the app forwards `/api/v1/*` to the API, so no CORS setup is needed.
 * Automated check of all of this on one machine (DEV ONLY, needs a PostgreSQL superuser URL in `PG` and a global Playwright): `bash web/e2e/run-local.sh` — 30 checks.
 * Not covered here: Windows quirks (the scripts are bash), Docker, and any HTTPS setup (`JETED_COOKIE_SECURE=false` is for plain localhost only).
+
+## D. Windows (PowerShell) — same steps as B and C
+**Written for Windows but not tested on Windows** (everything else in this guide was run on Linux). Tell us the first command that fails and we will fix the guide.
+
+Install once: [Python 3.12+](https://www.python.org/downloads/) (tick "Add to PATH"), [PostgreSQL 16](https://www.postgresql.org/download/windows/) (remember the `postgres` password you choose), [Node.js 22 LTS](https://nodejs.org/). Open **PowerShell** (not cmd). Replace `PGPASS` with your PostgreSQL password and the e-mail/passphrase with your own.
+
+**1. API** (window 1)
+```powershell
+$env:Path += ";C:\Program Files\PostgreSQL\16\bin"
+cd jeted-ijmps\backend
+python -m venv .venv
+.\.venv\Scripts\Activate.ps1          # if blocked: Set-ExecutionPolicy -Scope Process Bypass
+pip install -e ".[dev]"
+$env:PGPASSWORD = "PGPASS"
+createdb -U postgres jeted_live
+$env:JETED_MIGRATION_URL = "postgresql+psycopg://postgres:PGPASS@127.0.0.1:5432/jeted_live"
+alembic upgrade head
+psql -U postgres -d jeted_live -c "ALTER ROLE jeted_app LOGIN PASSWORD 'devpass123'"
+$env:JETED_ENV = "dev"; $env:JETED_COOKIE_SECURE = "false"; $env:JETED_SCANNER = "dev-eicar"
+$env:JETED_STORAGE_ROOT = "$PWD\var\storage"
+$env:JETED_DATABASE_URL = "postgresql+psycopg://jeted_app:devpass123@127.0.0.1:5432/jeted_live"
+python -m app.cli create-journal --code JETED --name "Journal of Enterprise, Technology and Economic Development"
+$env:JETED_NEW_PASSWORD = "a-long-passphrase-of-your-own"
+python -m app.cli create-admin --email you@example.org --name "Your Name"
+uvicorn app.main:create_app --factory --host 127.0.0.1 --port 8765
+```
+Check: open http://127.0.0.1:8765/api/docs.
+
+**2. Web app** (window 2)
+```powershell
+cd jeted-ijmps\web
+npm ci
+$env:JETED_API_URL = "http://127.0.0.1:8765"
+npm run build
+npm start
+```
+Open http://localhost:3000.
+
+**3. An author account to test with.** Open the API explorer, call `POST /api/v1/auth/register` (name, email, password), then read the verification link in the database: `psql -U postgres -d jeted_live -c "SELECT to_address, body FROM email_outbox ORDER BY id DESC LIMIT 1"` and open that link's token through `POST /api/v1/auth/verify`. Then sign in at http://localhost:3000/login and use **Start a new submission**.
+
+Not for Windows: `web/e2e/run-local.sh` and the other `.sh` scripts need bash (Git Bash or WSL). Docker Desktop (`docker compose up` in `backend/`) is a possible shortcut but was never run.
