@@ -511,7 +511,7 @@
     if (!sent) throw new Error('No eligible reviewer found (all blocked by conflicts or workload).');
     return sent;
   };
-  J.setting = (path, v) => { J.require('settings'); const k = path.split('.'); let o = J.state.settings; k.slice(0, -1).forEach(x => (o = o[x])); o[k.pop()] = v; J.audit('settings.change', 'settings', path + ' = ' + v); };
+  J.setting = (path, v) => { J.require('settings'); const k = path.split('.'); let o = J.state.settings; k.slice(0, -1).forEach(x => (o = o[x] || (o[x] = {}))); o[k.pop()] = v; J.audit('settings.change', 'settings', path + ' = ' + v); };
 
   /* ---------- AI-assisted (advisory only, runs locally; PRD §10) ---------- */
   J.tokens = s => (s || '').toLowerCase().split(/[^a-z]+/).filter(t => t.length > 3);
@@ -568,6 +568,83 @@
     const byEditor = {}; ms.filter(m => m.editorId && !J.TERMINAL.includes(m.state)).forEach(m => (byEditor[m.editorId] = (byEditor[m.editorId] || 0) + 1));
     const bySubject = {}; ms.forEach(m => { if (m.subject) bySubject[m.subject] = (bySubject[m.subject] || 0) + 1; });
     return { total: ms.length, accepted, rejected, desk, decided, acceptRate: decided ? accepted / decided : null, deskRate: ms.length ? desk / ms.length : null, medianFirstDecision: median(firstDec), nFirstDecision: firstDec.length, stageAvg, overdue: items.filter(i => i.st.code === 'overdue' || i.st.code === 'escalated'), items, byMonth, byEditor, bySubject, published: J.state.articles.length };
+  };
+
+  /* ---------- indexing readiness ----------
+     A checklist per index, evaluated against facts the system holds. It does NOT ask any index whether it would accept the journal,
+     and it never says "eligible": the best answer is "ready to apply", and only the index decides.
+     Criteria are summarised from each index's public guidance (checked 2026-12-16 through search summaries, not the full policy texts)
+     and must be re-checked against the official pages before any application. Items marked "benchmark" are this project's own targets.
+     The same definitions are exported to backend/policy.json, so the prototype and the live dashboard cannot disagree. */
+  const T = (id, label, fact, extra) => Object.assign({ id, label, fact, op: 'true' }, extra || {});
+  J.INDEXES = [
+    { id: 'issn', name: 'ISSN registration', stage: 'Registration required', url: 'https://www.issn.org/', docs: ['ISSN application form', 'Journal title page and first issue or sample'], criteria: [T('issn_online', 'An online ISSN (eISSN) is registered and shown on the journal', 'issn_online')] },
+    { id: 'crossref', name: 'Crossref DOI integration', stage: 'Integration required', url: 'https://www.crossref.org/', docs: ['Crossref membership agreement', 'DOI prefix confirmation'], criteria: [T('doi_prefix', 'A DOI prefix from Crossref is configured', 'doi_prefix_set'), T('doi_share', 'Every published article has a DOI', 'doi_share', { op: 'gte', value: 1 }), T('doi_deposit', 'Every DOI deposit was accepted by Crossref', 'doi_deposit_success', { op: 'gte', value: 1 })] },
+    { id: 'scholar', name: 'Google Scholar', stage: 'Discovery configuration', url: 'https://scholar.google.com/intl/en/scholar/inclusion.html', docs: [], criteria: [T('open_pages', 'Articles are openly readable at stable web addresses', 'open_license_share', { op: 'gte', value: 1 }), T('landing_ok', 'Every article page carries the citation metadata tags and a PDF link', 'landing_ok_share', { op: 'gte', value: 1 }), T('has_articles', 'At least one article is published', 'published_count', { op: 'gte', value: 1 })] },
+    { id: 'openalex', name: 'OpenAlex', stage: 'Metadata configuration', url: 'https://openalex.org/', docs: [], criteria: [T('issn_online', 'An ISSN is registered (OpenAlex matches journals by ISSN)', 'issn_online'), T('doi_share', 'Every published article has a DOI', 'doi_share', { op: 'gte', value: 1 }), T('meta_complete', 'Article metadata is complete (abstract, keywords, author affiliations)', 'metadata_complete_share', { op: 'gte', value: 0.95, benchmark: true }), T('oai_ok', 'The OAI-PMH feed lists every published article without errors', 'oai_ok')] },
+    { id: 'doaj', name: 'DOAJ', stage: 'Eligibility monitoring', url: 'https://doaj.org/apply/guide', docs: ['DOAJ application form answers', 'Link to the editorial board page', 'Link to the peer-review and publishing-ethics pages'], criteria: [T('issn_online', 'An ISSN is registered', 'issn_online'), T('board_public', 'An editor and an editorial board are listed publicly', 'board_public'), T('peer_review_public', 'The peer-review process is described publicly', 'peer_review_public', { manual: true }), T('two_reviewers', 'Each decided article had at least two independent reviewers', 'reviews_per_paper_min', { op: 'gte', value: 2 }), T('open_licence', 'Every article states an open licence (not "all rights reserved")', 'open_license_share', { op: 'gte', value: 1 }), T('ethics_public', 'A publication-ethics statement is published', 'ethics_public', { manual: true }), T('apc_stated', 'Fees (or the absence of fees) are stated clearly', 'apc_stated', { manual: true })] },
+    { id: 'ajol', name: 'AJOL', stage: 'Application preparation', url: 'https://ajol.info/index.php/ajol/resources-for-journals', docs: ['AJOL application form (request it from AJOL)', 'Archive of PDF articles from all past issues', 'Permission for AJOL to run an article download service'], criteria: [T('issn_online', 'A registered ISSN and eISSN', 'issn_online'), T('board_public', 'An active editorial board with affiliations and contact details', 'board_public'), T('african_published', 'The journal is published in Africa', 'african_published', { manual: true }), T('permissions', 'Permission for AJOL to operate an article download service is granted', 'ajol_permissions', { manual: true }), T('regular', 'Content is supplied regularly and on time', 'regularity_ok')] },
+    { id: 'scopus', name: 'Scopus', stage: 'Eligibility monitoring', url: 'https://www.elsevier.com/products/scopus/content/content-policy-and-selection', docs: ['Title suggestion form answers', 'Evidence of two years of publishing', 'Peer-review and ethics statements'], criteria: [T('issn_online', 'An ISSN is registered', 'issn_online'), T('history', 'At least two years of publishing history', 'history_months', { op: 'gte', value: 24 }), T('peer_review_public', 'Peer review is described publicly', 'peer_review_public', { manual: true }), T('ethics_public', 'A publication-ethics and malpractice statement is published', 'ethics_public', { manual: true }), T('english', 'Titles and abstracts are in English', 'english_abstracts', { manual: true }), T('regular', 'Issues appear regularly and on time', 'regularity_ok'), T('intl_board', 'The editorial board spans several countries', 'board_countries', { op: 'gte', value: 3, benchmark: true }), T('citations', 'Citation performance (checked by Scopus, not by this system)', 'citations', { external: true })] },
+    { id: 'wos', name: 'Web of Science', stage: 'Eligibility monitoring', url: 'https://clarivate.com/academia-government/scientific-and-academic-research/research-discovery-and-referencing/web-of-science/web-of-science-journal-evaluation-process-and-selection-criteria/', docs: ['Journal submission form answers'], criteria: [T('peer_review_public', 'Peer review is described publicly', 'peer_review_public', { manual: true }), T('ethics_public', 'A publication-ethics statement is published', 'ethics_public', { manual: true }), T('board_public', 'The editorial board is listed publicly', 'board_public'), T('regular', 'Publication is regular and timely', 'regularity_ok'), T('meta_complete', 'Article metadata is complete', 'metadata_complete_share', { op: 'gte', value: 0.95, benchmark: true }), T('intl_board', 'The editorial board spans several countries', 'board_countries', { op: 'gte', value: 3, benchmark: true }), T('citations', 'Citation performance (checked by Clarivate, not by this system)', 'citations', { external: true })] }
+  ];
+  J.evalCriterion = function (c, facts) {
+    if (c.external) return { status: 'not_connected', shown: 'not connected' };
+    const v = facts[c.fact];
+    if (v === undefined || v === null) return { status: 'unknown', shown: c.manual ? 'needs a person to confirm' : 'no data yet' };
+    const ok = c.op === 'gte' ? v >= c.value : v === true;
+    return { status: ok ? 'met' : 'not_met', shown: typeof v === 'number' ? (c.fact.endsWith('_share') ? Math.round(v * 100) + '%' : String(v)) : v ? 'yes' : 'no' };
+  };
+  J.indexVerdict = rs => (rs.some(r => r.status === 'not_met') ? 'gaps' : rs.some(r => r.status === 'unknown' || r.status === 'not_connected') ? 'confirm' : 'ready');
+  J.INDEX_VERDICT = { gaps: 'Not ready: gaps to close', confirm: 'Nothing failing; items to confirm', ready: 'Ready to apply (re-check the official criteria first)' };
+  J.indexingFacts = function () {
+    const S = J.state.settings, I = S.indexing || {}, F = I.facts || {}, arts = J.state.articles, now = J.now(), MONTH = 30.44 * DAY;
+    const share = (fn) => (arts.length ? arts.filter(fn).length / arts.length : null);
+    const board = J.config.journal.board || [], inst = new Set(board.map(b => norm(b.affiliation)).filter(Boolean)), ctry = new Set(board.map(b => norm(b.country)).filter(Boolean));
+    const first = arts.length ? Math.min.apply(null, arts.map(a => a.publishedAt)) : null;
+    const perYear = +I.issuesPerYear || 0, pubIssues = J.state.issues.filter(i => i.status === 'published' && i.publishedAt && now - i.publishedAt <= 12 * MONTH).length;
+    const decided = J.state.manuscripts.filter(m => m.decisions.some(d => d.type !== 'DESK_REJECT'));
+    const minReports = decided.length ? Math.min.apply(null, decided.map(m => m.reviews.filter(r => r.status === 'submitted' && r.round === 1).length)) : null;
+    const st = J.stats();
+    return {
+      issn_online: /^\d{4}-\d{3}[\dX]$/.test(I.issnOnline || ''), doi_prefix_set: !!I.doiPrefix, published_count: arts.length,
+      doi_share: share(a => !!a.doi), doi_deposit_success: null, open_license_share: share(a => /^CC/i.test(J.config.journal.license || '')),
+      landing_ok_share: null, oai_ok: null,
+      metadata_complete_share: share(a => (a.abstract || '').length >= 50 && (a.keywords || []).length >= 3 && a.authors.every(x => x.affiliation)),
+      orcid_share: arts.length ? arts.flatMap(a => a.authors).filter(x => x.orcid).length / Math.max(1, arts.flatMap(a => a.authors).length) : null,
+      history_months: first == null ? null : Math.floor((now - first) / MONTH), regularity_ok: perYear ? pubIssues >= perYear : null,
+      board_size: board.length, board_public: board.length >= 3, board_institutions: inst.size, board_countries: ctry.size || null,
+      reviews_per_paper_min: minReports, review_median_days: st.nFirstDecision >= 5 ? st.medianFirstDecision : null,
+      retraction_notices_complete: true, declarations_captured: true,
+      peer_review_public: F.peer_review_public, ethics_public: F.ethics_public, apc_stated: F.apc_stated, english_abstracts: F.english_abstracts,
+      ajol_permissions: F.ajol_permissions, african_published: F.african_published, citations: null
+    };
+  };
+  /* The monitored measures from the dashboard brief. status: ok | watch | gap | unknown | not_connected */
+  J.indexingMonitor = function (facts) {
+    const S = J.state.settings, I = S.indexing || {}, pct = x => Math.round(x * 100) + '%';
+    const m = (key, label, value, status, detail) => ({ key, label, value, status, detail });
+    const share = (key, label, v, need, detail) => m(key, label, v == null ? 'no articles yet' : pct(v), v == null ? 'unknown' : v >= need ? 'ok' : v >= need * 0.8 ? 'watch' : 'gap', detail);
+    return [
+      m('regularity', 'Publication regularity and punctuality', facts.regularity_ok == null ? 'issue frequency not decided' : facts.regularity_ok ? 'on schedule' : 'behind schedule', facts.regularity_ok == null ? 'unknown' : facts.regularity_ok ? 'ok' : 'gap', 'Issues published in the last 12 months against the target of ' + (I.issuesPerYear || 'n/a') + ' a year.'),
+      share('doi', 'DOI registration success', facts.doi_deposit_success != null ? facts.doi_deposit_success : facts.doi_share, 1, 'Share of published articles with a registered DOI.'),
+      share('metadata', 'Metadata completeness', facts.metadata_complete_share, 0.95, 'Abstract, three keywords and an affiliation for every author.'),
+      m('board', 'Editorial board diversity', facts.board_size + ' members, ' + facts.board_institutions + ' institution(s)' + (facts.board_countries ? ', ' + facts.board_countries + ' countries' : ', countries not recorded'), facts.board_institutions >= 3 ? 'ok' : facts.board_institutions === 2 ? 'watch' : 'gap', 'Indexes look for a board that is not drawn from one institution. Add countries on the board page to measure geography.'),
+      m('intl', 'International author participation', 'author country not collected', 'unknown', 'The submission form does not ask for the author\'s country yet.'),
+      m('review', 'Peer-review turnaround', facts.review_median_days == null ? 'fewer than 5 decisions' : Math.round(facts.review_median_days) + ' days to first decision', facts.review_median_days == null ? 'unknown' : facts.review_median_days <= 90 ? 'ok' : 'watch', 'Median from submission to first decision (benchmark: 90 days). Hidden below 5 papers.'),
+      m('citations', 'Citation performance', 'not connected', 'not_connected', 'Needs a feed from OpenAlex or Crossref. This system cannot read citation counts on its own.'),
+      m('ethics', 'Publication ethics compliance', 'declarations on every submission', facts.ethics_public === true ? 'ok' : 'unknown', 'Seven declarations are required before submission. The ethics statement must also be published and confirmed.'),
+      m('eligibility', 'Indexing eligibility requirements', J.INDEXES.filter(i => i.id !== 'issn' && i.id !== 'crossref').map(i => i.name + ': ' + J.indexVerdict(i.criteria.map(c => J.evalCriterion(c, facts)))).join('; '), 'watch', 'Per-index checklists are below.'),
+      m('links', 'Broken links and harvesting errors', 'not checked in the prototype', 'unknown', 'The live system checks its own article pages and OAI-PMH feed. Links to other websites are not checked.')
+    ];
+  };
+  J.indexingReport = function () {
+    const facts = J.indexingFacts(), S = J.state.settings, I = S.indexing || {}, tr = I.tracker || {};
+    const today = new Date(J.now()).toISOString().slice(0, 10);
+    const indexes = J.INDEXES.map(ix => {
+      const rows = ix.criteria.map(c => Object.assign({ id: c.id, label: c.label, benchmark: !!c.benchmark }, J.evalCriterion(c, facts))), t = tr[ix.id] || {}, docs = (ix.docs || []).map((d, i) => ({ name: d, done: !!(t.docs || {})[i] }));
+      return { id: ix.id, name: ix.name, stage: ix.stage, url: ix.url, verdict: J.indexVerdict(rows), criteria: rows, docs, deadline: t.deadline || '', overdue: !!t.deadline && t.deadline < today && docs.some(d => !d.done), outstanding: docs.filter(d => !d.done).length };
+    });
+    return { facts, monitor: J.indexingMonitor(facts), indexes };
   };
   J.suppress = (n, min) => (n == null ? null : n < (min || 5) ? 'suppressed (n<5)' : n);
 })();

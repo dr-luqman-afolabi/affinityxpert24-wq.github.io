@@ -71,6 +71,13 @@
 
   const bibtex = a => { const sn = a.authors[0].name.split(' ').pop().replace(/\W/g, ''), y = new Date(a.publishedAt).getUTCFullYear(), is = J.state.issues.find(i => i.id === a.issueId); return `@article{${sn}${y},\n  author  = {${a.authors.map(x => x.name).join(' and ')}},\n  title   = {${a.title}},\n  journal = {${C.journal.name}},\n  year    = {${y}},\n  volume  = {${is.volume}},\n  number  = {${is.number}},\n  note    = {Sample record from a prototype; not a real publication}\n}`; };
   const ris = a => { const y = new Date(a.publishedAt).getUTCFullYear(), is = J.state.issues.find(i => i.id === a.issueId); return ['TY  - JOUR', ...a.authors.map(x => 'AU  - ' + x.name), 'TI  - ' + a.title, 'JO  - ' + C.journal.name, 'PY  - ' + y, 'VL  - ' + is.volume, 'IS  - ' + is.number, ...a.keywords.map(k => 'KW  - ' + k), 'N1  - Sample record from a prototype', 'ER  - '].join('\n'); };
+  /* Reference-list entries (APA 7 and Harvard), same rules as backend/app/pubmeta/citation.py: the last word of a name is the surname, honorifics are dropped. */
+  const HON = ['dr', 'prof', 'professor', 'mr', 'mrs', 'ms', 'miss', 'mx', 'sir', 'eng', 'rev'];
+  const initials = g => g.split(/\s+/).filter(w => w && !HON.includes(w.toLowerCase().replace(/\.$/, ''))).map(w => w.split('-').filter(Boolean).map(p => p[0].toUpperCase() + '.').join('-')).join(' ');
+  const refNames = a => a.authors.map(x => { const p = x.name.trim().split(/\s+/), sn = p.pop(), ini = initials(p.join(' ')); return ini ? sn + ', ' + ini : sn; });
+  const refBits = a => { const is = J.state.issues.find(i => i.id === a.issueId), y = new Date(a.publishedAt).getUTCFullYear(); return { y, vol: is.volume + '(' + is.number + ')', url: 'https://' + C.journal.host + '/#/article/' + a.id, title: a.title.replace(/\s+/g, ' ').replace(/\.$/, '') }; };
+  const apa = a => { const n = refNames(a), b = refBits(a), who = n.length > 1 ? n.slice(0, -1).join(', ') + ', & ' + n[n.length - 1] : n[0]; return who + ' (' + b.y + '). ' + b.title + '. ' + C.journal.name + ', ' + b.vol + '. ' + b.url; };
+  const harvard = a => { const n = refNames(a), b = refBits(a), who = n.length > 1 ? n.slice(0, -1).join(', ') + ' and ' + n[n.length - 1] : n[0]; return who + ' (' + b.y + ') \u2018' + b.title + '\u2019, ' + C.journal.name + ', ' + b.vol + '. Available at: ' + b.url; };
   R.article = function ([id]) {
     const a = J.state.articles.find(x => x.id === id); if (!a) return R.notfound();
     const is = J.state.issues.find(i => i.id === a.issueId);
@@ -79,8 +86,8 @@
       ${U.notice('info', 'Sample record. This is not a real publication.')}
       <h2>Abstract</h2><p>${esc(a.abstract)}</p><p>${a.keywords.map(k => `<span class="tag">${esc(k)}</span>`).join('')}</p>
       <dl class="facts"><dt>Published</dt><dd>${esc(U.fd(a.publishedAt))}</dd><dt>DOI</dt><dd>Not registered. Crossref is not connected in this prototype (decision D2)</dd><dt>Licence</dt><dd>${esc(C.journal.license)}</dd><dt>Views (sample)</dt><dd>${a.views}</dd></dl>
-      <h2>Cite this article</h2><p><button class="btn" data-act="toggle" data-target="cite-bib">BibTeX</button> <button class="btn" data-act="toggle" data-target="cite-ris">RIS</button></p>
-      <pre id="cite-bib" hidden>${esc(bibtex(a))}</pre><pre id="cite-ris" hidden>${esc(ris(a))}</pre>
+      <h2>Cite this article</h2><p><button class="btn" data-act="toggle" data-target="cite-bib">BibTeX</button> <button class="btn" data-act="toggle" data-target="cite-ris">RIS</button> <button class="btn" data-act="toggle" data-target="cite-apa">APA</button> <button class="btn" data-act="toggle" data-target="cite-harvard">Harvard</button></p>
+      <pre id="cite-bib" hidden>${esc(bibtex(a))}</pre><pre id="cite-ris" hidden>${esc(ris(a))}</pre><pre id="cite-apa" hidden>${esc(apa(a))}</pre><pre id="cite-harvard" hidden>${esc(harvard(a))}</pre>
       <p class="muted">A PDF galley is not attached to sample records. In production, PDF/HTML/JATS galleys, Google Scholar meta tags and OAI-PMH are generated at publication (see PRD PUB-02/06).</p></article>`;
   };
 

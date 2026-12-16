@@ -20,6 +20,7 @@ from app.routers import admin as admin_router
 from app.routers import ai as ai_router
 from app.routers import auth as auth_router
 from app.routers import editorial as editorial_router
+from app.routers import indexing as indexing_router
 from app.routers import insight as insight_router
 from app.routers import manuscripts as manuscripts_router
 from app.routers import production as production_router
@@ -68,6 +69,7 @@ def create_app(
     app.include_router(reviews_router.router, prefix="/api/v1")
     app.include_router(insight_router.router, prefix="/api/v1")
     app.include_router(production_router.router, prefix="/api/v1")
+    app.include_router(indexing_router.router, prefix="/api/v1")
     app.include_router(ai_router.router, prefix="/api/v1")
     app.include_router(public_router.router, prefix="/api/v1")
 

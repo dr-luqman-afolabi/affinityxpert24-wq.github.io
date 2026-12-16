@@ -119,17 +119,19 @@ def article_page(
 @router.get("/public/articles/{article_id}/cite/{fmt}")
 def cite(
     article_id: uuid.UUID,
-    fmt: Literal["bibtex", "ris"],
+    fmt: Literal["bibtex", "ris", "apa", "harvard"],
     conn: Conn,
     journal: Journal = Depends(get_journal),
     settings: Settings = Depends(get_settings_dep),
 ) -> Response:
     a = _article(conn, settings, journal, article_id)
-    body, media, ext = (
-        (citation.bibtex(a), "application/x-bibtex", "bib")
-        if fmt == "bibtex"
-        else (citation.ris(a), "application/x-research-info-systems", "ris")
-    )
+    formats: dict[str, tuple[str, str, str]] = {
+        "bibtex": (citation.bibtex(a), "application/x-bibtex", "bib"),
+        "ris": (citation.ris(a), "application/x-research-info-systems", "ris"),
+        "apa": (citation.apa(a), "text/plain", "apa.txt"),
+        "harvard": (citation.harvard(a), "text/plain", "harvard.txt"),
+    }
+    body, media, ext = formats[fmt]
     return Response(
         body,
         media_type=f"{media}; charset=utf-8",

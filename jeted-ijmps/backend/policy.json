@@ -380,5 +380,356 @@
       "zip"
     ]
   },
+  "indexing": [
+    {
+      "id": "issn",
+      "name": "ISSN registration",
+      "stage": "Registration required",
+      "url": "https://www.issn.org/",
+      "docs": [
+        "ISSN application form",
+        "Journal title page and first issue or sample"
+      ],
+      "criteria": [
+        {
+          "id": "issn_online",
+          "label": "An online ISSN (eISSN) is registered and shown on the journal",
+          "fact": "issn_online",
+          "op": "true"
+        }
+      ]
+    },
+    {
+      "id": "crossref",
+      "name": "Crossref DOI integration",
+      "stage": "Integration required",
+      "url": "https://www.crossref.org/",
+      "docs": [
+        "Crossref membership agreement",
+        "DOI prefix confirmation"
+      ],
+      "criteria": [
+        {
+          "id": "doi_prefix",
+          "label": "A DOI prefix from Crossref is configured",
+          "fact": "doi_prefix_set",
+          "op": "true"
+        },
+        {
+          "id": "doi_share",
+          "label": "Every published article has a DOI",
+          "fact": "doi_share",
+          "op": "gte",
+          "value": 1
+        },
+        {
+          "id": "doi_deposit",
+          "label": "Every DOI deposit was accepted by Crossref",
+          "fact": "doi_deposit_success",
+          "op": "gte",
+          "value": 1
+        }
+      ]
+    },
+    {
+      "id": "scholar",
+      "name": "Google Scholar",
+      "stage": "Discovery configuration",
+      "url": "https://scholar.google.com/intl/en/scholar/inclusion.html",
+      "docs": [],
+      "criteria": [
+        {
+          "id": "open_pages",
+          "label": "Articles are openly readable at stable web addresses",
+          "fact": "open_license_share",
+          "op": "gte",
+          "value": 1
+        },
+        {
+          "id": "landing_ok",
+          "label": "Every article page carries the citation metadata tags and a PDF link",
+          "fact": "landing_ok_share",
+          "op": "gte",
+          "value": 1
+        },
+        {
+          "id": "has_articles",
+          "label": "At least one article is published",
+          "fact": "published_count",
+          "op": "gte",
+          "value": 1
+        }
+      ]
+    },
+    {
+      "id": "openalex",
+      "name": "OpenAlex",
+      "stage": "Metadata configuration",
+      "url": "https://openalex.org/",
+      "docs": [],
+      "criteria": [
+        {
+          "id": "issn_online",
+          "label": "An ISSN is registered (OpenAlex matches journals by ISSN)",
+          "fact": "issn_online",
+          "op": "true"
+        },
+        {
+          "id": "doi_share",
+          "label": "Every published article has a DOI",
+          "fact": "doi_share",
+          "op": "gte",
+          "value": 1
+        },
+        {
+          "id": "meta_complete",
+          "label": "Article metadata is complete (abstract, keywords, author affiliations)",
+          "fact": "metadata_complete_share",
+          "op": "gte",
+          "value": 0.95,
+          "benchmark": true
+        },
+        {
+          "id": "oai_ok",
+          "label": "The OAI-PMH feed lists every published article without errors",
+          "fact": "oai_ok",
+          "op": "true"
+        }
+      ]
+    },
+    {
+      "id": "doaj",
+      "name": "DOAJ",
+      "stage": "Eligibility monitoring",
+      "url": "https://doaj.org/apply/guide",
+      "docs": [
+        "DOAJ application form answers",
+        "Link to the editorial board page",
+        "Link to the peer-review and publishing-ethics pages"
+      ],
+      "criteria": [
+        {
+          "id": "issn_online",
+          "label": "An ISSN is registered",
+          "fact": "issn_online",
+          "op": "true"
+        },
+        {
+          "id": "board_public",
+          "label": "An editor and an editorial board are listed publicly",
+          "fact": "board_public",
+          "op": "true"
+        },
+        {
+          "id": "peer_review_public",
+          "label": "The peer-review process is described publicly",
+          "fact": "peer_review_public",
+          "op": "true",
+          "manual": true
+        },
+        {
+          "id": "two_reviewers",
+          "label": "Each decided article had at least two independent reviewers",
+          "fact": "reviews_per_paper_min",
+          "op": "gte",
+          "value": 2
+        },
+        {
+          "id": "open_licence",
+          "label": "Every article states an open licence (not \"all rights reserved\")",
+          "fact": "open_license_share",
+          "op": "gte",
+          "value": 1
+        },
+        {
+          "id": "ethics_public",
+          "label": "A publication-ethics statement is published",
+          "fact": "ethics_public",
+          "op": "true",
+          "manual": true
+        },
+        {
+          "id": "apc_stated",
+          "label": "Fees (or the absence of fees) are stated clearly",
+          "fact": "apc_stated",
+          "op": "true",
+          "manual": true
+        }
+      ]
+    },
+    {
+      "id": "ajol",
+      "name": "AJOL",
+      "stage": "Application preparation",
+      "url": "https://ajol.info/index.php/ajol/resources-for-journals",
+      "docs": [
+        "AJOL application form (request it from AJOL)",
+        "Archive of PDF articles from all past issues",
+        "Permission for AJOL to run an article download service"
+      ],
+      "criteria": [
+        {
+          "id": "issn_online",
+          "label": "A registered ISSN and eISSN",
+          "fact": "issn_online",
+          "op": "true"
+        },
+        {
+          "id": "board_public",
+          "label": "An active editorial board with affiliations and contact details",
+          "fact": "board_public",
+          "op": "true"
+        },
+        {
+          "id": "african_published",
+          "label": "The journal is published in Africa",
+          "fact": "african_published",
+          "op": "true",
+          "manual": true
+        },
+        {
+          "id": "permissions",
+          "label": "Permission for AJOL to operate an article download service is granted",
+          "fact": "ajol_permissions",
+          "op": "true",
+          "manual": true
+        },
+        {
+          "id": "regular",
+          "label": "Content is supplied regularly and on time",
+          "fact": "regularity_ok",
+          "op": "true"
+        }
+      ]
+    },
+    {
+      "id": "scopus",
+      "name": "Scopus",
+      "stage": "Eligibility monitoring",
+      "url": "https://www.elsevier.com/products/scopus/content/content-policy-and-selection",
+      "docs": [
+        "Title suggestion form answers",
+        "Evidence of two years of publishing",
+        "Peer-review and ethics statements"
+      ],
+      "criteria": [
+        {
+          "id": "issn_online",
+          "label": "An ISSN is registered",
+          "fact": "issn_online",
+          "op": "true"
+        },
+        {
+          "id": "history",
+          "label": "At least two years of publishing history",
+          "fact": "history_months",
+          "op": "gte",
+          "value": 24
+        },
+        {
+          "id": "peer_review_public",
+          "label": "Peer review is described publicly",
+          "fact": "peer_review_public",
+          "op": "true",
+          "manual": true
+        },
+        {
+          "id": "ethics_public",
+          "label": "A publication-ethics and malpractice statement is published",
+          "fact": "ethics_public",
+          "op": "true",
+          "manual": true
+        },
+        {
+          "id": "english",
+          "label": "Titles and abstracts are in English",
+          "fact": "english_abstracts",
+          "op": "true",
+          "manual": true
+        },
+        {
+          "id": "regular",
+          "label": "Issues appear regularly and on time",
+          "fact": "regularity_ok",
+          "op": "true"
+        },
+        {
+          "id": "intl_board",
+          "label": "The editorial board spans several countries",
+          "fact": "board_countries",
+          "op": "gte",
+          "value": 3,
+          "benchmark": true
+        },
+        {
+          "id": "citations",
+          "label": "Citation performance (checked by Scopus, not by this system)",
+          "fact": "citations",
+          "op": "true",
+          "external": true
+        }
+      ]
+    },
+    {
+      "id": "wos",
+      "name": "Web of Science",
+      "stage": "Eligibility monitoring",
+      "url": "https://clarivate.com/academia-government/scientific-and-academic-research/research-discovery-and-referencing/web-of-science/web-of-science-journal-evaluation-process-and-selection-criteria/",
+      "docs": [
+        "Journal submission form answers"
+      ],
+      "criteria": [
+        {
+          "id": "peer_review_public",
+          "label": "Peer review is described publicly",
+          "fact": "peer_review_public",
+          "op": "true",
+          "manual": true
+        },
+        {
+          "id": "ethics_public",
+          "label": "A publication-ethics statement is published",
+          "fact": "ethics_public",
+          "op": "true",
+          "manual": true
+        },
+        {
+          "id": "board_public",
+          "label": "The editorial board is listed publicly",
+          "fact": "board_public",
+          "op": "true"
+        },
+        {
+          "id": "regular",
+          "label": "Publication is regular and timely",
+          "fact": "regularity_ok",
+          "op": "true"
+        },
+        {
+          "id": "meta_complete",
+          "label": "Article metadata is complete",
+          "fact": "metadata_complete_share",
+          "op": "gte",
+          "value": 0.95,
+          "benchmark": true
+        },
+        {
+          "id": "intl_board",
+          "label": "The editorial board spans several countries",
+          "fact": "board_countries",
+          "op": "gte",
+          "value": 3,
+          "benchmark": true
+        },
+        {
+          "id": "citations",
+          "label": "Citation performance (checked by Clarivate, not by this system)",
+          "fact": "citations",
+          "op": "true",
+          "external": true
+        }
+      ]
+    }
+  ],
   "tracking_number_format": "{journal}-{YYYY}-{seq:05d}"
 }

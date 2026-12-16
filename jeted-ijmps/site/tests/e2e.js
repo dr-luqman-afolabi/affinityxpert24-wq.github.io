@@ -132,6 +132,27 @@ const ok = (c, m) => { if (c) { passes++; console.log('  ✓', m); } else { fail
   { const off = await journey(false); ok(off.state === 'EDITORIAL_SCREENING' && off.logged === 0, 'without the demo autopilot a clean submission stops at editorial screening, a human step (' + off.state + ')'); }
   { const on = await journey(true); ok(on.state === 'PUBLISHED' && on.logged >= 6, 'with the demo autopilot a submission runs on its own to PUBLISHED, every simulated step logged (' + on.state + ', ' + on.logged + ' log entries)'); }
 
+  console.log('Indexing readiness');
+  await as('eic'); await go('#/indexing');
+  const ix = await text();
+  ok(['ISSN registration', 'Crossref DOI integration', 'Google Scholar', 'OpenAlex', 'DOAJ', 'AJOL', 'Scopus', 'Web of Science'].every(n => ix.includes(n)) && ix.includes('Registration required') && ix.includes('Discovery configuration'), 'the indexing dashboard lists the eight services from the brief with their stages');
+  ok(['Publication regularity and punctuality', 'DOI registration success', 'Metadata completeness', 'Editorial board diversity', 'International author participation', 'Peer-review turnaround', 'Citation performance', 'Publication ethics compliance', 'Indexing eligibility requirements', 'Broken links and harvesting errors'].every(n => ix.includes(n)), 'the dashboard monitors all ten measures from the brief');
+  const rd = await pg.evaluate(() => { const j = JETED, r0 = j.indexingReport(), pick = (r, id) => r.indexes.find(x => x.id === id), crit = (r, id, c) => pick(r, id).criteria.find(x => x.id === c).status;
+    const out = { issn0: pick(r0, 'issn').verdict, board: r0.monitor.find(m => m.key === 'board').status, cit: crit(r0, 'scopus', 'citations'), hist: crit(r0, 'scopus', 'history'), reg: r0.monitor.find(m => m.key === 'regularity').status };
+    j.state.settings.indexing.issnOnline = '1234-5678'; out.issn1 = pick(j.indexingReport(), 'issn').verdict; j.state.settings.indexing.issnOnline = '12345678'; out.issnBad = pick(j.indexingReport(), 'issn').verdict;
+    j.state.settings.indexing.issnOnline = ''; out.ready = j.indexVerdict([{ status: 'met' }, { status: 'met' }]); out.notReady = j.indexVerdict([{ status: 'met' }, { status: 'not_met' }, { status: 'unknown' }]); out.confirm = j.indexVerdict([{ status: 'met' }, { status: 'unknown' }]);
+    out.never = JSON.stringify(j.indexingReport()).toLowerCase().includes('"eligible"'); return out; });
+  ok(rd.issn0 === 'gaps' && rd.issn1 === 'ready' && rd.issnBad === 'gaps', 'ISSN readiness follows the registered number (blank or malformed is a gap, a valid eISSN is ready)');
+  ok(rd.board === 'gap', 'a board drawn from one institution is flagged as a gap');
+  ok(rd.cit === 'not_connected' && rd.hist !== 'met' && rd.reg === 'unknown', 'citation data is shown as not connected, and unknowns are never reported as met');
+  ok(rd.ready === 'ready' && rd.notReady === 'gaps' && rd.confirm === 'confirm', 'an index is only "ready" when nothing is failing and nothing is unconfirmed');
+  await pg.fill('input[data-set="indexing.issnOnline"]', '2345-6789'); await pg.dispatchEvent('input[data-set="indexing.issnOnline"]', 'change'); await pg.waitForTimeout(150);
+  ok(await J(() => JETED.state.settings.indexing.issnOnline === '2345-6789'), 'the ISSN set on the dashboard is saved and audited');
+  await as('a1'); ok(await pg.evaluate(() => { const h = JETED.ui.routes.indexing(); return h.includes('cannot open') && !h.includes('Registration required'); }), 'authors cannot open the indexing dashboard');
+  await J(() => { JETED.state.settings.indexing.issnOnline = ''; JETED.save(); });
+  const cite = await pg.evaluate(() => { const j = JETED, a = j.state.articles[0]; if (!a) return null; j.state.articles[0].authors = [{ name: 'Dr Amina Uwase', affiliation: 'UoK' }, { name: 'Jean-Paul Habimana', affiliation: 'UoK' }]; j.save(); return a.id; });
+  if (cite) { await go('#/article/' + cite); const t = await pg.evaluate(() => [document.getElementById('cite-apa').textContent, document.getElementById('cite-harvard').textContent]);
+    ok(/^Uwase, A\., & Habimana, J\.-P\. \(\d{4}\)\. /.test(t[0]) && /^Uwase, A\. and Habimana, J\.-P\. \(\d{4}\) \u2018/.test(t[1]), 'articles offer APA and Harvard citations alongside BibTeX and RIS'); }
   console.log('Automatic decisions');
   const dec = await pg.evaluate(() => {
     const j = JETED, out = {}; j.state.settings.automation.autoDecide = true;

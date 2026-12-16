@@ -1,4 +1,7 @@
-"""Citation export (BibTeX, RIS). Line-based formats: every field is flattened to one line so text can never inject a record."""
+"""Citation export (BibTeX, RIS, APA 7, Harvard). Every field is flattened to one line so text can never inject a record.
+
+APA and Harvard are plain text for pasting. Names come from a single recorded name field, so initials follow the same
+last-word-is-the-surname heuristic as the other formats; titles are printed as recorded (no automatic case changes)."""
 
 from __future__ import annotations
 
@@ -74,3 +77,50 @@ def ris(a: Article) -> str:
 def _ris_author(name: str) -> str:
     g, sn = split_name(name)
     return f"{sn}, {g}" if g else sn
+
+
+_HONORIFICS = {"dr", "prof", "professor", "mr", "mrs", "ms", "miss", "mx", "sir", "eng", "rev"}
+
+
+def _initials(given: str) -> str:
+    out = []
+    for word in one_line(given).split(" "):
+        if not word or word.lower().strip(".") in _HONORIFICS:
+            continue
+        out.append("-".join(f"{p[0].upper()}." for p in word.split("-") if p))
+    return " ".join(out)
+
+
+def _author_parts(a: Article) -> list[tuple[str, str]]:
+    return [(sn, _initials(g)) for g, sn in (split_name(x.name) for x in a.authors)]
+
+
+def _page_range(pages: str | None) -> str:
+    return pages.replace("-", "\u2013") if pages else ""
+
+
+def apa(a: Article) -> str:
+    """APA 7th edition reference-list entry."""
+    names = [f"{sn}, {ini}".rstrip(", ") for sn, ini in _author_parts(a)]
+    if len(names) > 20:
+        names = [*names[:19], "...", names[-1]]
+        who = ", ".join(names)
+    elif len(names) > 1:
+        who = ", ".join(names[:-1]) + ", & " + names[-1]
+    else:
+        who = names[0]
+    title = one_line(a.title).rstrip(".")
+    vol = f"{a.volume}({a.issue})"
+    tail = f", {_page_range(a.pages)}" if a.pages else f", Article {a.article_no}"
+    link = f" https://doi.org/{one_line(a.doi)}" if a.doi else f" {one_line(a.url)}"
+    return f"{who} ({a.published_at.year}). {title}. {one_line(a.journal_title)}, {vol}{tail}.{link}\n"
+
+
+def harvard(a: Article) -> str:
+    """Harvard (author-date) reference-list entry, in the style used by most UK and African universities."""
+    names = [f"{sn}, {ini}".rstrip(", ") for sn, ini in _author_parts(a)]
+    who = names[0] if len(names) == 1 else ", ".join(names[:-1]) + " and " + names[-1]
+    title = one_line(a.title).rstrip(".")
+    pages = f", pp. {_page_range(a.pages)}" if a.pages else f", article {a.article_no}"
+    link = f"doi:{one_line(a.doi)}" if a.doi else f"Available at: {one_line(a.url)}"
+    return f"{who} ({a.published_at.year}) \u2018{title}\u2019, {one_line(a.journal_title)}, {a.volume}({a.issue}){pages}. {link}\n"

@@ -486,7 +486,7 @@ paths:
   /public/articles/{article_id}/cite/{fmt}:
     parameters:
       - { name: article_id, in: path, required: true, schema: { type: string, format: uuid } }
-      - { name: fmt, in: path, required: true, schema: { type: string, enum: [bibtex, ris] } }
+      - { name: fmt, in: path, required: true, schema: { type: string, enum: [bibtex, ris, apa, harvard] } }
     get:
       summary: Citation export
       security: []
@@ -556,6 +556,17 @@ paths:
       x-roles: [eic, admin]
       x-audit: settings.publication
       responses: { '200': { description: Saved }, '409': { $ref: '#/components/responses/Problem' }, '422': { $ref: '#/components/responses/Problem' } }
+  /admin/indexing:
+    get:
+      summary: Indexing readiness. The monitored measures and, for each index, a requirement checklist computed from data this system holds (nothing is sent to any index; unknowns are never reported as met)
+      x-roles: [eic, admin]
+      responses: { '200': { description: 'Facts, monitor and per-index checklists' } }
+    put:
+      summary: Record what the system cannot see (issues planned per year, board members with country, confirmed statements, application deadlines and documents). Fields omitted are left as they were.
+      x-roles: [eic, admin]
+      x-audit: settings.indexing
+      requestBody: { required: true, content: { application/json: { schema: { type: object, additionalProperties: false, properties: { issues_per_year: { type: integer, minimum: 0, maximum: 12 }, facts: { type: object, additionalProperties: { type: boolean } }, board: { type: array, maxItems: 40, items: { type: object } }, tracker: { type: object } } } } } }
+      responses: { '200': { description: 'The updated report' }, '422': { $ref: '#/components/responses/Problem' } }
   /manuscripts/{id}/ai/scope-hint:
     parameters: [ { $ref: '#/components/parameters/Id' } ]
     post:
