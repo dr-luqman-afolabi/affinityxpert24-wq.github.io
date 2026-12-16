@@ -427,7 +427,7 @@
     if (!hold.length) J.sys(ms, 'EDITORIAL_SCREENING', 'Automatic: technical checks passed');
     else { const eic = J.state.users.find(u => u.role === 'eic'); J.mail(eic, 'Automated checks flagged ' + ms.tracking, hold.join('\n')); }
   };
-  /* DEMO ONLY, off by default (settings.automation.demoAutopilot). Plays the editor, the reviewers and the author so a demo can run from submission to publication
+  /* DEMO ONLY, off unless settings.automation.demoAutopilot is switched on (it is deliberately not in the stored defaults or in policy.json). Plays the editor, the reviewers and the author so a demo can run from submission to publication
      without clicks. In the live system these steps are done by people: the system never screens, assigns, reviews or decides on its own. Every action it takes is
      written to the audit log as "Demo autopilot acting as ...". It stops, leaving the paper to a human, whenever an automated check holds it or no editor or reviewer is eligible. */
   J.autopilot = function (ms) {
