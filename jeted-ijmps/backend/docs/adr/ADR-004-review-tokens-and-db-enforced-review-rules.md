@@ -14,4 +14,4 @@ Reviewers answer an emailed invitation, sometimes without an account session (de
 ## Consequences
 * Two new unauthenticated POSTs are on the reviewed public-mutation list; both are rate-limited and audited.
 * Changing the status graph needs a migration (same as ADR for the manuscript state machine).
-* Same-institution conflict remains a hard block pending the University's decision.
+* Same-institution conflict remains a hard block (confirmed by the journal owner, 2026-12-16).

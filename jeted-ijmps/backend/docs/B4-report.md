@@ -30,7 +30,7 @@ author sees comments before the decision; audit log shows reviewer identity to a
 * **Public mutation list widened on purpose.** The contract test keeps a reviewed list of unauthenticated POSTs; I replaced `/reviews/invitations/{token}/respond` with `/reviews/invitations/respond` and added `/reviews/invitations/preview`. Reason: the token must not be in the URL. `openapi.yaml` was changed accordingly (the old path never had an implementation).
 * `funding` is now shown only to the submitter or holders of `identity.author`, so office/production no longer see it.
 * Open reviews are **auto-cancelled** when the editor moves the paper on or the author withdraws.
-* **Same-institution conflict is still a hard block** (as the prototype does). Strict, but at a single-university journal it will exclude many colleagues; whether it should become a warning the EiC can override is **your decision**, not changed here.
+* **Same-institution conflict stays a hard block** (as the prototype does) — **decided by the journal owner on 2026-12-16**. Strict, and at a single-university journal it will exclude many colleagues; revisit only if the University asks.
 * `office` / `production` / `integrity` permissions remain my proposal pending University confirmation.
 
 ## Honest limits
