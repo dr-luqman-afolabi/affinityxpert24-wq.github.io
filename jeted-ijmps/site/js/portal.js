@@ -213,7 +213,7 @@
       <label>Assign to<select name="assigneeId" required>${J.assignable().map(x => `<option value="${esc(x.id)}">${esc(x.name)} (${esc(x.role)})</option>`).join('')}</select></label>
       <label>Due date (optional)<input type="date" name="dueOn" min="${today}"></label>
       <label>Related service (optional)<select name="subject"><option value="">None</option>${J.INDEXES.map(i => `<option value="${esc(i.id)}"${i.id === pre.id ? ' selected' : ''}>${esc(i.name)}</option>`).join('')}</select></label>
-      <p><button class="btn p" type="submit">Assign task</button></p></form>`) : '';
+      <p><button class="btn primary" type="submit">Assign task</button></p></form>`) : '';
     const row = t => `<tr><td>${esc(t.title)}${t.detail ? '<br><small class="muted">' + esc(t.detail) + '</small>' : ''}</td>
       <td>${mgr ? `<label class="sr" for="as-${esc(t.id)}">Assigned to</label><select id="as-${esc(t.id)}" data-act-change="taskassign" data-id="${esc(t.id)}">${J.assignable().map(x => `<option value="${esc(x.id)}"${x.id === t.assigneeId ? ' selected' : ''}>${esc(x.name)}</option>`).join('')}</select>` : esc((J.user(t.assigneeId) || {}).name || '')}</td>
       <td>${t.dueOn ? esc(t.dueOn) + (J.taskOverdue(t) ? ' ' + U.chip('red', 'overdue') : '') : 'no date'}</td><td>${esc(svc(t.subject) || 'none')}</td>

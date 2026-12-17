@@ -44,6 +44,10 @@ const ok = (c, m) => { if (c) { passes++; console.log('  ✓', m); } else { fail
   ok((await text()).includes('Prototype with sample data'), 'sample-data banner shown');
   await go('#/board'); { const t = await text(); ok(t.includes('Dr Luqman Afolabi') && ['Ogechi Adeola', 'Nnamdi Madichie', 'James Baba Abugre', 'George Kimathi'].every(n => t.includes(n)), 'editorial board page lists the Editor-in-Chief and the four board members'); ok((t.match(/University of Kigali/g) || []).length === 5, 'each of the five shows the University of Kigali affiliation'); }
   ok((await pg.innerText('#hdr nav')).includes('Editorial board'), 'main navigation links to the editorial board');
+  { const im = await pg.evaluate(() => [...document.images].map(i => ({ alt: i.alt, ok: i.complete && i.naturalWidth > 0, where: i.closest('#platformbar') ? 'top' : i.closest('#ftr') ? 'footer' : 'other' })));
+    ok(im.length === 2 && im.every(i => i.alt === 'University of Kigali' && i.ok) && im.some(i => i.where === 'top') && im.some(i => i.where === 'footer'), 'the University of Kigali logo shows in the top bar and the footer, with a text alternative (' + JSON.stringify(im) + ')');
+    const col = await pg.evaluate(() => { const g = (sel, prop) => getComputedStyle(document.querySelector(sel))[prop]; return { hdr: g('#hdr', 'backgroundColor'), bar: g('#platformbar', 'backgroundColor'), ftr: g('#ftr', 'backgroundColor') }; });
+    ok(col.hdr === 'rgb(112, 20, 46)' && col.bar === 'rgb(255, 255, 255)' && col.ftr === 'rgb(79, 14, 32)', 'header, top bar and footer use the University maroon and white (' + JSON.stringify(col) + ')'); }
   await go('#/issues'); ok((await pg.$$('.artcard')).length === 4, '4 sample articles in Vol. 1 No. 1');
   await go('#/article/ar1'); await click('text=BibTeX'); ok((await pg.innerText('#cite-bib')).includes('@article'), 'BibTeX citation export works');
   await go('#/stats'); ok((await text()).includes('acceptance rate'), 'public statistics page renders');

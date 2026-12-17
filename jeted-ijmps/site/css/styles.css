@@ -11,7 +11,7 @@ a{color:var(--blue)}a:focus-visible,button:focus-visible,input:focus-visible,sel
 .mark{width:2.4rem;height:2.4rem;border-radius:50%;background:var(--accent);color:var(--primary-dark);font-weight:800;display:grid;place-items:center;font-size:1.3rem}
 .hdr nav{display:flex;flex-wrap:wrap;gap:.2rem .9rem;flex:1 1 100%;order:3}.hdr nav a{padding:.25rem 0;border-bottom:2px solid transparent}.hdr nav a:hover,.hdr nav a[aria-current]{border-color:var(--accent)}
 .who{display:flex;gap:.6rem;align-items:center;flex-wrap:wrap}.me small{opacity:.8}.bell{text-decoration:none}
-main{max-width:1100px;margin:0 auto;padding:1.2rem 1rem 3rem;outline:none}
+main{max-width:var(--wrap,1100px);margin:0 auto;padding:1.6rem 1rem 3.5rem;outline:none}
 h1{font-size:1.9rem;line-height:1.2;margin:.4rem 0 .8rem;color:var(--primary-dark)}h2{font-size:1.2rem;margin:.2rem 0 .6rem}h2.sec{margin-top:1.6rem}h3{font-size:1rem;margin:.2rem 0}
 .hero{background:linear-gradient(135deg,var(--primary),var(--primary-dark));color:#fff;border-radius:var(--r);padding:2rem 1.5rem;margin-bottom:1rem}.hero h1{color:#fff;font-size:2.1rem}.eyebrow{text-transform:uppercase;letter-spacing:.06em;font-size:.78rem;color:var(--muted);margin:0}.hero .eyebrow{color:#e8d3a1}.lead{font-size:1.1rem;max-width:44rem}
 .btn{display:inline-block;border:1px solid var(--primary);background:#fff;color:var(--primary);padding:.45rem .9rem;border-radius:6px;font:inherit;cursor:pointer;text-decoration:none;min-height:2.4rem}
@@ -45,10 +45,57 @@ pre{white-space:pre-wrap;background:var(--surface);border:1px solid var(--line);
 .ftr{background:var(--surface);border-top:1px solid var(--line);padding:1rem;font-size:.88rem;text-align:center}.demo{margin-top:.4rem}
 .toast{position:fixed;bottom:1rem;left:50%;transform:translateX(-50%) translateY(150%);background:var(--primary-dark);color:#fff;padding:.7rem 1.1rem;border-radius:8px;max-width:90vw;transition:transform .2s;z-index:50}.toast.show{transform:translateX(-50%)}.toast.err{background:var(--bad)}.toast.ok{background:var(--ok)}
 @media(prefers-reduced-motion:reduce){*{transition:none!important}}
-@media print{.platformbar,.hdr,.ftr,.btn,.toast{display:none}}
+@media print{.hdr,.ftr,.btn,.toast{display:none}.platformbar{border:0}.platformbar .pf small,.jlist{display:none}.card{box-shadow:none}}
 
 .portal-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:1rem;margin:1rem 0}
 @media(max-width:560px){.portal-grid{grid-template-columns:1fr}}
 .portal-card{border:1px solid var(--line);border-radius:14px;padding:1.2rem 1.2rem 1.1rem;background:#fff;display:flex;flex-direction:column;gap:.15rem}
 .portal-card .picon{color:var(--primary);margin-bottom:.4rem}.portal-card h2{font-size:1.25rem;margin:.1rem 0;color:var(--primary-dark)}.portal-card p{color:var(--muted);margin:0 0 .9rem;flex:1}
 .portal-card .btn{align-self:flex-start}
+
+/* ===== Standard layer: one set of tokens and components for every page (University of Kigali look) ===== */
+:root{--font-serif:Georgia,"Iowan Old Style","Palatino Linotype","Times New Roman",serif;--wrap:1100px;--r-lg:12px;--shadow:0 1px 2px rgba(35,26,29,.06),0 2px 10px rgba(35,26,29,.05);--field:#8b8185;--pad-x:max(1rem,calc((100% - var(--wrap)) / 2))}
+/* identity bar: the University's logo on white, then the platform name and the journals */
+.platformbar{background:#fff;color:var(--ink);border-bottom:1px solid var(--line);padding:.6rem var(--pad-x);align-items:center;gap:.7rem 1.4rem;font-size:.85rem}
+.platformbar .uoklogo{height:3.1rem;width:auto;display:block}
+.platformbar .pf{display:flex;flex-direction:column;line-height:1.25;border-left:3px solid var(--accent);padding-left:.9rem;margin-right:auto}.platformbar .pf strong{color:var(--primary-dark);font-size:.98rem}.platformbar .pf small{color:var(--muted);font-size:.8rem}
+.jlist span{margin-left:1rem;opacity:1;color:var(--muted)}.jlist .on{color:var(--primary-dark);font-weight:700}
+/* journal header and menu */
+.hdr{background:var(--primary);padding:1rem var(--pad-x) 0;gap:.6rem 1.4rem}
+.hdr .brand{gap:.8rem}.hdr .brand strong{font-family:var(--font-serif);font-size:1.5rem;letter-spacing:.02em}.hdr .brand small{font-size:.78rem;opacity:.92}
+.mark{width:2.8rem;height:2.8rem;font-family:var(--font-serif);font-size:1.5rem;box-shadow:0 0 0 3px rgba(255,255,255,.22)}
+.hdr nav{gap:0 .15rem;border-top:1px solid rgba(255,255,255,.22);margin-top:.4rem}
+.hdr nav a{padding:.75rem .85rem;font-size:.92rem;font-weight:500;border-bottom:3px solid transparent;border-radius:0}
+.hdr nav a:hover{background:rgba(255,255,255,.1);border-color:transparent}.hdr nav a[aria-current]{border-color:var(--accent);background:rgba(0,0,0,.14);font-weight:600}
+.who{gap:.5rem .8rem}.me{font-size:.92rem}
+/* typography: serif headings with the gold rule, one scale */
+h1,.hero h1{font-family:var(--font-serif);letter-spacing:-.01em}
+h1{font-size:2rem;font-weight:700}h1::after{content:"";display:block;width:3.4rem;height:4px;border-radius:2px;background:var(--accent);margin-top:.55rem}
+h2{font-size:1.2rem;color:var(--primary-dark)}h3{font-size:1.02rem;color:var(--primary-dark)}
+.hero{border-radius:var(--r-lg);padding:2.4rem 2rem;box-shadow:var(--shadow)}.hero h1{font-size:2.2rem}
+.eyebrow{font-weight:600}
+/* surfaces */
+.card,.stat,.mail,.portal-card{border-radius:var(--r-lg)}
+.card{padding:1.15rem 1.3rem;box-shadow:var(--shadow)}
+.card>h2:first-child{padding-bottom:.55rem;margin-bottom:.8rem;border-bottom:1px solid var(--line)}
+.stat{box-shadow:var(--shadow)}.portal-card{box-shadow:var(--shadow)}
+.notice{border-radius:var(--r-lg)}
+/* tables */
+th{font-size:.76rem;text-transform:uppercase;letter-spacing:.05em;color:var(--muted);border-bottom:2px solid var(--line)}
+tbody tr:hover td{background:#fcfafa}
+/* controls: one height, one focus style */
+.btn{font-weight:600;font-size:.93rem;padding:.5rem 1.1rem;transition:background .15s,border-color .15s,color .15s}
+.btn:hover{border-color:var(--primary-dark)}
+.form input:not([type=checkbox]):not([type=radio]),.form select,.form textarea,.filters input,.filters select,#who{border-color:var(--field);border-radius:6px}
+input:focus-visible,select:focus-visible,textarea:focus-visible{border-color:var(--uok-blue)}
+fieldset{border-radius:var(--r-lg)}
+/* footer: logo tile, facts, then the demo controls */
+.ftr{background:var(--primary-dark);color:#ecdde2;border-top:4px solid var(--accent);padding:1.8rem var(--pad-x) 1.4rem;text-align:left;font-size:.88rem}
+.ftr a{color:#fff}.ftr .muted{color:#dcc8cf}
+.ftr .fgrid{display:flex;gap:1.4rem;align-items:center;flex-wrap:wrap}.ftr .flogo{background:#fff;border-radius:10px;padding:.6rem .8rem;line-height:0}.ftr .flogo img{height:3.4rem;width:auto;display:block}
+.ftr .ftxt{flex:1 1 22rem}.ftr .ftxt p{margin:.2rem 0}
+.ftr .demo{margin-top:1rem;padding-top:.9rem;border-top:1px solid rgba(255,255,255,.2)}.ftr .btn.ghost{color:#fff}.ftr code{color:#fff;background:rgba(255,255,255,.12);padding:0 .3rem;border-radius:3px}
+@media(max-width:700px){.platformbar .uoklogo{height:2.8rem}.platformbar .pf{margin-right:0}.hero{padding:1.6rem 1.2rem}.hero h1{font-size:1.7rem}h1{font-size:1.65rem}}
+.platformbar .uoklogo{height:3.6rem}.hdr .brand small{max-width:32rem}.hdr .who{margin-left:auto}
+.toast{opacity:0;pointer-events:none;transform:translateX(-50%) translateY(220%)}.toast.show{opacity:1;pointer-events:auto;transform:translateX(-50%)}
+@media(max-width:700px){.platformbar .uoklogo{height:2.7rem}.hdr .who{margin-left:0}.hdr nav{flex-wrap:nowrap;overflow-x:auto;-webkit-overflow-scrolling:touch}.hdr nav a{white-space:nowrap;flex:0 0 auto}}
