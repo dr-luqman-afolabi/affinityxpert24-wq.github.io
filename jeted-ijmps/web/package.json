@@ -1,0 +1,27 @@
+{
+  "name": "jeted-web",
+  "version": "0.1.0",
+  "private": true,
+  "description": "JETED / UoK Journals web application (Next.js) on the IJMPS API \u2014 B7b foundation",
+  "scripts": {
+    "gen:api": "openapi-typescript ../backend/openapi.yaml -o src/api/schema.d.ts",
+    "check:api": "openapi-typescript ../backend/openapi.yaml -o /tmp/jeted-schema.d.ts && diff -q src/api/schema.d.ts /tmp/jeted-schema.d.ts",
+    "dev": "next dev",
+    "build": "next build",
+    "start": "next start",
+    "typecheck": "tsc --noEmit"
+  },
+  "dependencies": {
+    "next": "16.5.2",
+    "openapi-fetch": "0.17.0",
+    "react": "19.3.1",
+    "react-dom": "19.3.1"
+  },
+  "devDependencies": {
+    "@types/node": "22.20.8",
+    "@types/react": "19.3.4",
+    "@types/react-dom": "19.3.0",
+    "openapi-typescript": "7.13.0",
+    "typescript": "5.9.3"
+  }
+}

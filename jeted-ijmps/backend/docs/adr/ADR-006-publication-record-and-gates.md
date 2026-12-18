@@ -1,0 +1,21 @@
+# ADR-006: The published record is a frozen snapshot, and publication is gated by the author's approval of one exact file
+
+Status: accepted (B6, 2026-12-16). Items marked **needs University decision** are proposals.
+
+## Context
+Publication is the one step that cannot be undone quietly: the article is public, indexed and carries a DOI. The exit criterion for B6 is "Accepted → published end to end; DOI XML validates; Google Scholar tags present". The risks are publishing something the author did not approve, publishing something that has since changed, and leaking anything private through the public surfaces.
+
+## Decision
+1. **The article is a snapshot.** At publication the title, abstract, keywords, authors (name, affiliation, validated ORCID — never e-mail), dates, licence and the galley files are copied into `articles` (`metadata` jsonb + file ids). Every public query starts from `articles`, never from `manuscripts`; a later edit of the manuscript cannot change what readers see (test: `test_record_is_a_snapshot_later_edits_do_not_change_it`). The database refuses any update of the snapshot, any delete, and any change of a DOI once set.
+2. **The author approves one file.** `production_records` remembers the galley the author was asked to approve and the exact file they approved. Uploading a newer galley, or re-sending proofs, voids the approval. The database refuses `SCHEDULED` without an approved clean galley, and refuses an article whose galley is not that file or is not the newest clean galley.
+3. **Automatic publication is a policy, not a loophole.** With `autoPublish` on (default), when the submitting author approves, the **system** actor schedules and publishes into the earliest issue in preparation — and only then. It never acts without the approval, with no open issue, with an open integrity case, or when the newest galley is not the approved one; each manuscript is handled in its own savepoint. Creating an issue sweeps manuscripts that were waiting. The system can do nothing else here: its allowed edges are unchanged (`PROOFING→SCHEDULED→PUBLISHED`). With `autoPublish` off an editor schedules and **only the Editor-in-Chief** publishes.
+4. **A published manuscript has an article.** Deferred constraint: a manuscript that becomes `PUBLISHED` must have its article by commit.
+5. **DOIs are pending until the University has a prefix (decision D2).** Without `doi_prefix` the article is published with no DOI and no deposit. Once the prefix, electronic ISSN and depositor details are saved, new articles get `{prefix}/{journal}.{volume}.{issue}.{article_no}` and a frozen Crossref deposit; `POST /admin/doi/assign-pending` does the same for earlier articles. The prefix cannot be changed once DOIs exist.
+6. **What is and is not validated.** Crossref XML (schema 5.3.1) is generated and checked structurally by our own checker; the official XSD is not reachable from the build environment, so it was **not** used. `python -m app.cli validate-crossref --xsd <file>` runs it as soon as the University or DIT supplies the schema. Nothing is submitted to Crossref by this code. OAI-PMH output is covered by tests written from the specification, not by the official XSD.
+7. **Production staff** (`production` role) may upload galleys and run the three production steps; they cannot publish. This adds `production` to the three production edges in `site/js/core.js` (and so `policy.json`). **Needs University decision** together with the other proposed permissions of the role.
+8. **The landing page is served by the API** (`/api/v1/public/articles/{id}/html`) because the prototype's hash-routed pages cannot be crawled; DIT maps a pretty URL to it by setting `JETED_ARTICLE_URL_TEMPLATE`. The page has no script, escapes every author-supplied value and sets its own restrictive CSP.
+
+## Consequences
+* A correction after publication is a new article (`correction_of`), not an edit; retraction fields exist but no endpoint writes them yet.
+* HTML galleys are not supported: serving author-supplied HTML from the journal's origin is a script-injection risk; PDF and JATS XML only.
+* Author names are split heuristically (last word = surname) for citations and Crossref; an editor should check unusual names at proof stage until the submission form captures given/family names.

@@ -1,0 +1,31 @@
+# JETED static site — Apache (2.4). Safe on shared hosting: every block is guarded so a missing module cannot cause a 500 error.
+# Requires AllowOverride (FileInfo/Indexes/Options/AuthConfig) for this folder. See README-FOR-DIT.md.
+Options -Indexes
+DirectoryIndex index.html
+
+<IfModule mod_headers.c>
+  Header always set X-Content-Type-Options "nosniff"
+  Header always set X-Frame-Options "DENY"
+  Header always set Referrer-Policy "strict-origin-when-cross-origin"
+  Header always set Permissions-Policy "camera=(), microphone=(), geolocation=()"
+  Header always set Content-Security-Policy "default-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; base-uri 'none'; form-action 'none'; frame-ancestors 'none'"
+  Header always set Strict-Transport-Security "max-age=31536000" env=HTTPS
+  <FilesMatch "\.(html|js|css|svg|txt)$">
+    Header set Cache-Control "no-cache"
+  </FilesMatch>
+</IfModule>
+
+<IfModule mod_deflate.c>
+  AddOutputFilterByType DEFLATE text/html text/css text/javascript application/javascript image/svg+xml text/plain
+</IfModule>
+
+<IfModule mod_mime.c>
+  AddType text/javascript .js
+  AddType image/svg+xml .svg
+</IfModule>
+
+<IfModule mod_authz_core.c>
+  <FilesMatch "^(\.|web\.config)">
+    Require all denied
+  </FilesMatch>
+</IfModule>

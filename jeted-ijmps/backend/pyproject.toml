@@ -1,0 +1,68 @@
+[project]
+name = "jeted-backend"
+version = "0.1.0"
+description = "JETED IJMPS backend (B0 foundation)"
+requires-python = ">=3.12"
+dependencies = [
+  "fastapi>=0.115",
+  "uvicorn[standard]>=0.30",
+  "sqlalchemy>=2.0.30",
+  "alembic>=1.13",
+  "psycopg[binary]>=3.2",
+  "pydantic-settings>=2.4",
+  "argon2-cffi>=23.1",
+  "pyotp>=2.9",
+  "cryptography>=43",
+  "email-validator>=2.1",
+  "httpx>=0.27",
+  "pikepdf>=9",
+  "pypdf>=5",
+  "boto3>=1.34",
+  "lxml>=5",
+]
+
+[project.optional-dependencies]
+dev = ["moto[s3]>=5", "pytest>=8", "hypothesis>=6.100", "pyyaml>=6", "openapi-spec-validator>=0.7", "ruff>=0.6", "mypy>=1.11", "types-PyYAML", "lxml-stubs"]
+
+[tool.setuptools.packages.find]
+include = ["app*"]
+
+[tool.setuptools.package-data]
+app = ["data/*.txt"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+filterwarnings = ["ignore::DeprecationWarning"]
+
+[tool.ruff]
+line-length = 120
+target-version = "py312"
+
+[tool.mypy]
+strict = true
+files = ["app"]
+plugins = []
+
+[[tool.mypy.overrides]]
+module = ["boto3", "botocore.*"]
+ignore_missing_imports = true
+
+[tool.ruff.lint.per-file-ignores]
+# Fixtures are imported from tests/reviewhelpers.py and used by name, which looks like redefinition to the linter.
+"tests/test_review_*.py" = ["F811"]
+"tests/test_worker_*.py" = ["F811"]
+"tests/test_insight_api.py" = ["F811"]
+"tests/test_autodecide.py" = ["F811"]
+"tests/test_indexing_api.py" = ["F811"]
+"tests/test_author_country.py" = ["F811"]
+"tests/test_article_type.py" = ["F811"]
+"tests/test_quarterly_report.py" = ["F811"]
+"tests/test_alerts.py" = ["F811"]
+"tests/test_tasks.py" = ["F811"]
+"tests/test_production_api.py" = ["F811"]
+"tests/test_publication_*.py" = ["F811"]
+"tests/test_ai_api.py" = ["F811"]
+
+[tool.ruff.lint.flake8-bugbear]
+# FastAPI's dependency-injection idiom puts calls in parameter defaults on purpose.
+extend-immutable-calls = ["fastapi.Depends", "fastapi.Query", "app.deps.require", "app.deps.require_any", "app.deps.require_session"]
