@@ -260,4 +260,12 @@ Run tests: `pip install -r requirements.txt` then `python -m pytest -q` from thi
 
 Moodle administrator steps for the token: enable *Web services* and the *REST* protocol; create an external service containing `core_enrol_get_enrolled_users` and `gradereport_user_get_grade_items`; create a token for a dedicated service account allowed to view participants and grades in the pilot courses. Students are matched by Moodle **ID number** (or username) = SEFA `student_no`; LMS accounts not on the roster (e.g. teachers) are skipped and counted.
 
+### Connecting to the UoK Moodle (https://learn.uok.ac.rw)
+1. Copy `settings.env.example` to `settings.env`. `MOODLE_URL=https://learn.uok.ac.rw` is already filled in; add `MOODLE_TOKEN=` with the token from the Moodle administrator (keep `settings.env` private: it is git-ignored).
+2. Ask the Moodle administrator for a token on a dedicated service account (not a personal or site-admin account) whose external service includes `core_enrol_get_enrolled_users` and `gradereport_user_get_grade_items`, plus `core_webservice_get_site_info`, `core_course_get_categories` and `core_course_get_courses_by_field` for the check below. The account needs to view participants and grades in the SEFA courses.
+3. Check the connection (read-only; prints no token and no student data): `python moodle_check.py`. It lists the token's owner, which required functions are allowed, and every course under the SEFA category (id 15). Add `--export sefa_moodle_courses.csv` to save the course list, or `--course 204` to see how many enrolled users carry an ID number.
+4. In each SEFA-AIRS course offering, enter the Moodle course ID and press *Sync now*. `moodle_reference/sefa_remera_public_catalog_2026-12-20.csv` lists the 46 SEFA Remera course IDs visible on the public catalogue on 2026-12-20; several titles repeat (separate intakes), so pick the ID that matches the offering, and prefer the export from step 3 once you have a token.
+
+Students are matched by Moodle **ID number** (or username) = SEFA `student_no`. If Moodle's ID number field is empty for students, sync will skip them: check with `--course`.
+
 LMS engagement is **shown as context** in the risk dashboard (last access, completion, reasons such as "No LMS course access for 21 days") but **does not change the risk index**, because its weight has not been validated. The Moodle connector has been tested against a simulated Moodle API, not yet a live UoK Moodle.

@@ -149,6 +149,17 @@ class MoodleClient:
             raise MoodleError(f"Moodle refused {function}: {data.get('message') or data.get('errorcode')}")
         return data
 
+    def site_info(self):
+        """Who the token belongs to and which Web Services functions it may call."""
+        return self.call('core_webservice_get_site_info')
+
+    def categories(self):
+        return self.call('core_course_get_categories')
+
+    def courses_in_category(self, category_id):
+        data = self.call('core_course_get_courses_by_field', field='category', value=category_id)
+        return data.get('courses', []) if isinstance(data, dict) else []
+
     def course_evidence(self, course_id):
         """Return (engagement, grades) keyed by Moodle idnumber/username for one Moodle course."""
         users = self.call('core_enrol_get_enrolled_users', courseid=course_id)
