@@ -122,6 +122,46 @@ def parse_grade_rows(rows):
     return records, errors
 
 
+def moodle_course_id(value):
+    """Accept 204, "204", 204.0 (spreadsheets) or a pasted course address such as .../course/view.php?id=204."""
+    text = str(value if value is not None else '').strip()
+    match = re.search(r'[?&]id=(\d+)', text) if '=' in text else None
+    text = match.group(1) if match else text
+    if text.endswith('.0') and text[:-2].isdigit():
+        text = text[:-2]
+    if not text.isdigit() or int(text) <= 0:
+        raise ValueError('moodle_course_id must be a positive number or a Moodle course address containing id=')
+    return int(text)
+
+
+def parse_link_rows(rows):
+    """Bulk link sheet: course_code,moodle_course_id[,academic_year]. Returns (records, errors)."""
+    if not rows:
+        raise ValueError('The file has no rows')
+    columns = set(rows[0])
+    code_key = 'course_code' if 'course_code' in columns else 'code' if 'code' in columns else None
+    if code_key is None or 'moodle_course_id' not in columns:
+        raise ValueError('Required columns: course_code,moodle_course_id (optional: academic_year)')
+    if len(rows) > 2000:
+        raise ValueError('Maximum 2000 rows per file')
+    records, errors, seen = [], [], set()
+    for line, row in enumerate(rows, 2):
+        try:
+            code = str(row.get(code_key) or '').strip()
+            if not code:
+                raise ValueError('missing course_code')
+            year = str(row.get('academic_year') or '').strip()
+            key = (code.lower(), year.lower())
+            if key in seen:
+                raise ValueError(f'{code} appears more than once')
+            seen.add(key)
+            records.append({'line': line, 'course_code': code, 'academic_year': year,
+                            'moodle_course_id': moodle_course_id(row.get('moodle_course_id'))})
+        except ValueError as exc:
+            errors.append(f'Row {line}: {exc}')
+    return records, errors
+
+
 class MoodleError(Exception):
     pass
 

@@ -1220,7 +1220,7 @@ def ai_risk_validation(payload:ValidationBatch,request:Request,u:User=Depends(ac
 
 # v0.21: LMS (Moodle) evidence, pilot evaluation analytics, feedback and capability benchmark.
 from urllib.parse import quote
-from lms import parse_engagement_rows, parse_grade_rows, MoodleClient, MoodleError
+from lms import parse_engagement_rows, parse_grade_rows, parse_link_rows, MoodleClient, MoodleError
 import pilot as pilot_mod
 
 def lms_summary(s,course_id,enrolled):
@@ -1313,6 +1313,58 @@ def lms_sync(course_id:int,u:User=Depends(actor),s:Session=Depends(db),_csrf:Non
     result=save_lms_evidence(s,u,course_id,engagement,grades,'moodle')
     link.last_sync_at=datetime.utcnow();s.commit()
     return RedirectResponse(f'/courses/{course_id}?msg='+quote('Moodle sync complete. '+lms_message(*result)),303)
+
+
+def lms_link_rows(s,u):
+    """Offerings this user may link, with their current Moodle course ID."""
+    links={l.course_id:l for l in s.query(LmsCourseLink).all()}
+    courses=[c for c in s.query(Course).order_by(Course.code,Course.academic_year).all() if allowed(u,c)]
+    return [{'course':c,'link':links.get(c.id)} for c in courses]
+
+def require_link_manager(u):
+    if u.role not in ('dean','hod','admin'):raise HTTPException(403,'Bulk Moodle linking is for the Dean, HODs and administrators')
+
+@app.get('/lms/links',response_class=HTMLResponse)
+def lms_links_page(request:Request,msg:str='',u:User=Depends(actor),s:Session=Depends(db)):
+    require_link_manager(u)
+    return templates.TemplateResponse(request,'lms_links.html',{'user':u,'rows':lms_link_rows(s,u),'configured':pilot_mod.moodle_configured(),
+        'message':msg[:400],'csrf':request.session.get('csrf','')})
+
+@app.get('/api/lms/links.csv')
+def lms_links_csv(u:User=Depends(actor),s:Session=Depends(db)):
+    require_link_manager(u)
+    out=io.StringIO();w=csv.writer(out);w.writerow(['course_code','academic_year','moodle_course_id','title'])
+    for r in lms_link_rows(s,u):
+        w.writerow([r['course'].code,r['course'].academic_year,r['link'].lms_course_id if r['link'] else '',r['course'].title])
+    return Response(out.getvalue(),media_type='text/csv',headers={'Content-Disposition':'attachment; filename=sefa_moodle_links.csv'})
+
+@app.post('/lms/links/import')
+async def lms_links_import(file:UploadFile=File(...),u:User=Depends(actor),s:Session=Depends(db),_csrf:None=Depends(check_csrf)):
+    """All-or-nothing: every row must name exactly one offering this user may link, otherwise nothing is saved."""
+    require_link_manager(u)
+    rows=parse_tabular_upload(file.filename or '',await file.read())
+    try:records,errors=parse_link_rows(rows)
+    except ValueError as exc:records,errors=[],[str(exc)]
+    plan=[]
+    for rec in records:
+        matches=s.query(Course).filter(Course.code==rec['course_code']).all()
+        if rec['academic_year']:matches=[c for c in matches if c.academic_year==rec['academic_year']]
+        if not matches:errors.append(f"Row {rec['line']}: no course offering with code {rec['course_code']}"+(f" in {rec['academic_year']}" if rec['academic_year'] else ''));continue
+        if len(matches)>1:errors.append(f"Row {rec['line']}: {rec['course_code']} exists in several academic years ({', '.join(sorted(c.academic_year for c in matches))}); add the academic_year column");continue
+        course=matches[0]
+        if not allowed(u,course):errors.append(f"Row {rec['line']}: you cannot change links for {rec['course_code']}");continue
+        plan.append((course,rec['moodle_course_id']))
+    if errors:raise HTTPException(422,{'message':'Nothing linked; correct the Moodle link file','errors':errors[:30]})
+    created=updated=unchanged=0
+    for course,moodle_id in plan:
+        link=s.get(LmsCourseLink,course.id)
+        if link is None:s.add(LmsCourseLink(course_id=course.id,lms_course_id=moodle_id,linked_by=u.id));created+=1
+        elif link.lms_course_id==moodle_id:unchanged+=1;continue
+        else:link.lms_course_id=moodle_id;link.linked_by=u.id;updated+=1
+        audit(s,u,'lms_link',f'course={course.id} moodle={moodle_id} bulk=1')
+    audit(s,u,'lms_bulk_link',f'rows={len(plan)} new={created} changed={updated} same={unchanged}')
+    s.commit()
+    return RedirectResponse('/lms/links?msg='+quote(f'Moodle links saved: {created} new, {updated} changed, {unchanged} already correct.'),303)
 
 
 def require_pilot_viewer(u):

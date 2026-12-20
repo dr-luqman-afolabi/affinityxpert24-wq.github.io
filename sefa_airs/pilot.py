@@ -45,6 +45,8 @@ FEATURES = [
     ('/pilot', 'Pilot evaluation'),
     ('/pilot/{dataset}.csv', 'Pilot export'),
     ('/courses/{course_id}/lms/link', 'LMS sync'),
+    ('/lms/links', 'LMS sync'),
+    ('/lms/links/import', 'LMS sync'),
     ('/feedback', 'Feedback'),
 ]
 _FEATURE_BY_PATH = dict(FEATURES)

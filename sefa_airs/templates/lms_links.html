@@ -1,0 +1,15 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Moodle links · SEFA-AIRS</title><link rel="stylesheet" href="/static/style.css"><link rel="stylesheet" href="/static/interface.css"><link rel="stylesheet" href="/static/pilot.css"></head><body data-role="{{user.role}}">
+<header><div><strong>SEFA<span class="accent">·</span>AIRS</strong><small>Moodle course links · University of Kigali</small></div><div class="account">{{user.username}} · {{user.role|upper}}</div></header>
+<main><div class="eyebrow">SEFA / MOODLE</div><h1>Link course offerings to Moodle</h1>
+<p class="lead">Each SEFA-AIRS offering needs the ID of its Moodle course before <em>Sync now</em> works. Upload one sheet to link many offerings at once. The Moodle ID is the number after <code>id=</code> in the course address (for example <code>https://learn.uok.ac.rw/course/view.php?id=204</code>); pasting the whole address also works.</p>
+{% if message %}<div class="notice" role="status">{{message}}</div>{% endif %}
+{% if not configured %}<div class="notice" role="note">Moodle is not connected on this server yet (no <code>MOODLE_TOKEN</code>). You can save links now; syncing works once the token is set. See <code>python moodle_check.py</code>.</div>{% endif %}
+<section class="panel"><h2>Upload links (CSV or XLSX)</h2>
+<p>Required columns: <code>course_code,moodle_course_id</code>. Optional: <code>academic_year</code> (needed only if the same code exists in several years). Use the code exactly as shown below. Either every row is saved or none is, so a typo cannot half-apply.</p>
+<p class="downloads"><a href="/static/samples/lms_course_links_template.csv" download>Download template</a> <a href="/api/lms/links.csv">Download current links (fill in the blanks, then upload)</a></p>
+<form method="post" action="/lms/links/import" enctype="multipart/form-data" class="stack"><input type="hidden" name="csrf_token" value="{{csrf}}"><input type="file" name="file" accept=".csv,.xlsx" required><button>Save links</button></form></section>
+<section class="panel"><h2>Offerings you can link ({{rows|length}})</h2>
+<table><tr><th>Course code</th><th>Title</th><th>Academic year</th><th>Moodle course ID</th><th>Last sync</th></tr>
+{% for r in rows %}<tr><td>{{r.course.code}}</td><td>{{r.course.title}}</td><td>{{r.course.academic_year}}</td><td>{% if r.link %}{{r.link.lms_course_id}}{% else %}<span class="muted">not linked</span>{% endif %}</td><td>{% if r.link and r.link.last_sync_at %}{{r.link.last_sync_at.strftime('%Y-%m-%d %H:%M')}} UTC{% else %}—{% endif %}</td></tr>
+{% else %}<tr><td colspan="5" class="muted">No course offerings yet. Float a module and create the offering first.</td></tr>{% endfor %}</table></section>
+</main></body></html>
