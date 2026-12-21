@@ -558,12 +558,23 @@ def intervention(course_id:int,student_id:int=Form(...),note:str=Form(...),u:Use
     s.add(Intervention(student_id=student_id,course_id=course_id,note=note[:2000],created_by=u.id));audit(s,u,'intervention',str(student_id));s.commit()
     return RedirectResponse(f'/courses/{course_id}',303)
 
+def detect_delimiter(text):
+    """Moodle exports may use comma, semicolon or tab; pick the one that splits the header line into most columns."""
+    first=text.split('\n',1)[0].lstrip('\ufeff')
+    best,width=',',1
+    for candidate in (',',';','\t'):
+        try:count=len(next(csv.reader([first],delimiter=candidate)))
+        except (csv.Error,StopIteration):continue
+        if count>width:best,width=candidate,count
+    return best
+
 def parse_tabular_upload(filename,raw,lower_headers=True):
     norm=(lambda h:h.strip().lower()) if lower_headers else (lambda h:h.strip())
     if len(raw)>5_000_000:raise HTTPException(413,'File exceeds 5MB')
     try:
-        if filename.lower().endswith('.csv'):
-            reader=csv.DictReader(io.StringIO(raw.decode('utf-8-sig')))
+        if filename.lower().endswith(('.csv','.txt','.tsv')):
+            text=raw.decode('utf-8-sig')
+            reader=csv.DictReader(io.StringIO(text),delimiter=detect_delimiter(text))
             if reader.fieldnames:reader.fieldnames=[norm(h or '') for h in reader.fieldnames]
             return [r for r in reader if any(str(v or '').strip() for v in r.values())]
         if filename.lower().endswith('.xlsx'):
@@ -573,7 +584,7 @@ def parse_tabular_upload(filename,raw,lower_headers=True):
             headers=[norm(str(v)) if v is not None else '' for v in next(vals)]
             return [dict(zip(headers,r)) for r in vals if any(v is not None for v in r)]
     except Exception as exc:raise HTTPException(400,f'Invalid spreadsheet: {exc}')
-    raise HTTPException(400,'Only CSV or XLSX supported')
+    raise HTTPException(400,'Only CSV, TXT or XLSX supported')
 
 def week_report(s,course_id):
     rows=s.query(WeeklyCoverage).filter_by(course_id=course_id).order_by(WeeklyCoverage.week_no).all()

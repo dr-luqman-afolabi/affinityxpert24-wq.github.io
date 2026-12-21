@@ -255,7 +255,7 @@ Run tests: `pip install -r requirements.txt` then `python -m pytest -q` from thi
 
 ### LMS evidence (course page → "LMS (Moodle) evidence")
 1. **Engagement upload:** `student_no,last_access` (+ optional `activities_completed,activities_total,minutes_active`). Template: `static/samples/lms_engagement_template.csv`.
-2. **Moodle gradebook export:** Grades → Export → Plain text file, include *ID number*, display type **Percentage**. Or the `student_no,item,score,max_score` template. Grades become assessments titled `LMS: …` and therefore count in the assessment evidence.
+2. **Moodle gradebook export:** Grades → Export → Plain text file, include *ID number*, display type **Percentage**. Comma, semicolon and tab separators are detected automatically (`.csv`, `.txt`, `.tsv`). Or the `student_no,item,score,max_score` template. Grades become assessments titled `LMS: …` and therefore count in the assessment evidence.
 3. **Automatic sync (optional):** copy `settings.env.example` to `settings.env` and set `MOODLE_URL` and `MOODLE_TOKEN`, then restart. On each course, save the Moodle course ID and press *Sync now*.
 
 Moodle administrator steps for the token: enable *Web services* and the *REST* protocol; create an external service containing `core_enrol_get_enrolled_users` and `gradereport_user_get_grade_items`; create a token for a dedicated service account allowed to view participants and grades in the pilot courses. Students are matched by Moodle **ID number** (or username) = SEFA `student_no`; LMS accounts not on the roster (e.g. teachers) are skipped and counted.

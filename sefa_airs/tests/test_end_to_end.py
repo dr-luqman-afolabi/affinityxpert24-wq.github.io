@@ -226,3 +226,14 @@ def test_bulk_link_requires_csrf(world):
     admin, _ = world['admin']
     r = admin.post('/lms/links/import', data={'csrf_token': 'bad'}, files={'file': ('l.csv', b'course_code,moodle_course_id\nA,1\n', CSV)})
     assert r.status_code == 403
+
+
+# --- Moodle gradebook exports with other separators ---
+@pytest.mark.parametrize('sep,name', [(';', 'g.csv'), ('\t', 'g.txt'), (',', 'g.csv')])
+def test_moodle_grade_export_accepts_comma_semicolon_and_tab(world, sep, name):
+    lect, lt = _login('e2e_lect')
+    cid = world['cid']
+    header = sep.join(['First name', 'Last name', 'ID number', 'Quiz: Sep Test (Percentage)', 'Assignment: "Case, part 1" (Percentage)'])
+    body = (header + '\n' + sep.join(['Ann', 'B', 'E1', '75.5', '-']) + '\n').encode('utf-8-sig')
+    r = lect.post(f'/courses/{cid}/lms/grades', data={'csrf_token': lt}, files={'file': (name, body, 'text/plain')}, follow_redirects=False)
+    assert r.status_code == 303 and 'grades%20saved' in r.headers['location'].replace('+', '%20')
