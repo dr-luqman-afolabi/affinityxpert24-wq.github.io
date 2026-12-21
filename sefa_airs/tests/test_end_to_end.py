@@ -159,3 +159,81 @@ def test_feedback_usage_and_pilot_dashboard(world):
     for name in ('feedback', 'benchmark', 'completeness'):
         assert hod.get(f'/pilot/{name}.csv').status_code == 200
     assert hod.get('/pilot/unknown.csv').status_code == 404
+
+
+# --- bulk Moodle linking ---
+def _code(world):
+    s = A.SessionLocal()
+    try:
+        return s.get(A.Course, world['cid']).code
+    finally:
+        s.close()
+
+
+def _upload(client, token, body):
+    return client.post('/lms/links/import', data={'csrf_token': token}, files={'file': ('links.csv', body.encode(), CSV)}, follow_redirects=False)
+
+
+def test_bulk_link_saves_updates_and_reports(world):
+    admin, t = world['admin']
+    code, cid = _code(world), world['cid']
+    r = _upload(admin, t, f'course_code,academic_year,moodle_course_id\n{code},2026/2027,https://learn.uok.ac.rw/course/view.php?id=204\n')
+    assert r.status_code == 303 and 'Moodle%20links%20saved' in r.headers['location']  # new or changed, depending on earlier tests
+    s = A.SessionLocal(); assert s.get(A.LmsCourseLink, cid).lms_course_id == 204; s.close()
+    again = _upload(admin, t, f'course_code,moodle_course_id\n{code},204\n')
+    assert '1%20already%20correct' in again.headers['location']
+    changed = _upload(admin, t, f'course_code,moodle_course_id\n{code},205\n')
+    assert '1%20changed' in changed.headers['location']
+    page = admin.get('/lms/links')
+    assert page.status_code == 200 and code in page.text and '205' in page.text
+    assert f'{code},2026/2027,205' in admin.get('/api/lms/links.csv').text
+
+
+def test_bulk_link_is_all_or_nothing_and_explains_errors(world):
+    admin, t = world['admin']
+    code, cid = _code(world), world['cid']
+    assert _upload(admin, t, f'course_code,moodle_course_id\n{code},205\n').status_code == 303  # known starting point
+    r = _upload(admin, t, f'course_code,moodle_course_id\n{code},300\nNOPE999,301\n')
+    assert r.status_code == 422 and 'NOPE999' in r.text
+    s = A.SessionLocal(); assert s.get(A.LmsCourseLink, cid).lms_course_id == 205; s.close()  # first row not applied
+    wrong_year = _upload(admin, t, f'course_code,academic_year,moodle_course_id\n{code},1999/2000,300\n')
+    assert wrong_year.status_code == 422
+
+
+def test_bulk_link_permissions(world):
+    code = _code(world)
+    ta, tt = _login('e2e_ta')
+    assert ta.get('/lms/links').status_code == 403
+    assert _upload(ta, tt, f'course_code,moodle_course_id\n{code},1\n').status_code == 403
+    lect, lt = _login('e2e_lect')
+    assert lect.get('/lms/links').status_code == 403
+    hod, ht = _login('e2e_hod')  # Finance HOD, offering is Finance
+    assert hod.get('/lms/links').status_code == 200
+    assert _upload(hod, ht, f'course_code,moodle_course_id\n{code},206\n').status_code == 303
+    s = A.SessionLocal()
+    try:  # a HOD of another programme cannot touch it
+        if not s.query(A.User).filter_by(username='e2e_hod_econ').first():
+            s.add(A.User(username='e2e_hod_econ', password_hash=A.crypt.hash('password12345'), role='hod', programme='Economics')); s.commit()
+    finally:
+        s.close()
+    other, ot = _login('e2e_hod_econ')
+    r = _upload(other, ot, f'course_code,moodle_course_id\n{code},999\n')
+    assert r.status_code == 422 and 'cannot change links' in r.text
+    assert code not in other.get('/lms/links').text
+
+
+def test_bulk_link_requires_csrf(world):
+    admin, _ = world['admin']
+    r = admin.post('/lms/links/import', data={'csrf_token': 'bad'}, files={'file': ('l.csv', b'course_code,moodle_course_id\nA,1\n', CSV)})
+    assert r.status_code == 403
+
+
+# --- Moodle gradebook exports with other separators ---
+@pytest.mark.parametrize('sep,name', [(';', 'g.csv'), ('\t', 'g.txt'), (',', 'g.csv')])
+def test_moodle_grade_export_accepts_comma_semicolon_and_tab(world, sep, name):
+    lect, lt = _login('e2e_lect')
+    cid = world['cid']
+    header = sep.join(['First name', 'Last name', 'ID number', 'Quiz: Sep Test (Percentage)', 'Assignment: "Case, part 1" (Percentage)'])
+    body = (header + '\n' + sep.join(['Ann', 'B', 'E1', '75.5', '-']) + '\n').encode('utf-8-sig')
+    r = lect.post(f'/courses/{cid}/lms/grades', data={'csrf_token': lt}, files={'file': (name, body, 'text/plain')}, follow_redirects=False)
+    assert r.status_code == 303 and 'grades%20saved' in r.headers['location'].replace('+', '%20')
