@@ -1,0 +1,42 @@
+/* JETED stylesheet for the OJS 3.5 default theme.
+   Upload at Settings > Website > Appearance > Advanced > Journal style sheet.
+   Colours read from the University of Kigali website, not an official brand guide. */
+:root { --jeted-maroon: #70142e; --jeted-dark: #4f0e20; --jeted-gold: #dd9200; --jeted-link: #1d5bb8; }
+
+/* Header and menus */
+.pkp_structure_head { background-color: var(--jeted-maroon); border-bottom: 4px solid var(--jeted-gold); }
+.pkp_site_nav_menu { background: var(--jeted-maroon); }
+@media (min-width: 992px) { .pkp_site_nav_menu { background: transparent; } }
+.pkp_navigation_primary > li > a:focus, .pkp_navigation_user > li > a:focus,
+.pkp_navigation_search_wrapper a:focus { background: #fff; color: var(--jeted-maroon); }
+.pkp_navigation_user > li > a:focus .task_count { background: var(--jeted-maroon); color: #fff; }
+.pkp_navigation_primary .dropdown-menu a:focus, .pkp_navigation_primary .dropdown-menu a:hover { border-color: var(--jeted-gold); }
+
+/* Headings and links */
+.pkp_structure_main h1, .pkp_structure_main h2 { color: var(--jeted-dark); }
+.pkp_structure_main h1::after { content: ""; display: block; width: 64px; height: 4px; margin-top: 12px; background: var(--jeted-gold); }
+.pkp_structure_main h1.pkp_screen_reader::after { display: none; }
+.pkp_structure_content a, .pkp_nav_list ul a, .cmp_skip_to_content a:focus,
+.pkp_page_index .current_issue .read_more, .obj_announcement_summary .read_more,
+.obj_galley_link_supplementary { color: var(--jeted-link); }
+
+/* Buttons and PDF links */
+.pkp_structure_content .cmp_button, .cmp_form .buttons button, .page_lost_password .buttons button,
+.page_search .submit button, .block_make_submission a {
+  background: var(--jeted-maroon); border-color: var(--jeted-maroon); color: #fff; box-shadow: none; }
+.pkp_structure_content .cmp_button:hover, .pkp_structure_content .cmp_button:focus,
+.cmp_form .buttons button:hover, .cmp_form .buttons button:focus,
+.page_lost_password .buttons button:hover, .page_lost_password .buttons button:focus,
+.page_search .submit button:hover, .page_search .submit button:focus,
+.block_make_submission a:hover, .block_make_submission a:focus {
+  background: var(--jeted-dark); border-color: var(--jeted-dark); color: #fff; }
+.pkp_structure_content .cmp_button_wire, .pkp_structure_content .obj_galley_link { background: #fff; border-color: var(--jeted-maroon); color: var(--jeted-maroon); }
+.pkp_structure_content .obj_galley_link:hover, .pkp_structure_content .obj_galley_link:focus,
+.pkp_structure_content .cmp_button_wire:focus { background: var(--jeted-maroon); color: #fff; }
+
+/* Notices, slider, PDF reader bar and footer */
+.cmp_notification { border-left-color: var(--jeted-gold); }
+.swiper { --swiper-theme-color: var(--jeted-maroon); }
+.header_view { background: var(--jeted-maroon); }
+.header_view .return { color: var(--jeted-maroon); }
+.pkp_structure_footer_wrapper { background: #f8f4f5; border-top: 4px solid var(--jeted-gold); }
