@@ -1,0 +1,1587 @@
+{
+  "_comment": "GENERATED from site/js/core.js by tools/export_policy.js — do not edit by hand.",
+  "version": 1,
+  "states": [
+    "DRAFT",
+    "SUBMITTED",
+    "TECHNICAL_CHECK",
+    "EDITORIAL_SCREENING",
+    "EDITOR_ASSIGNED",
+    "REVIEWERS_INVITED",
+    "IN_REVIEW",
+    "DECISION_PENDING",
+    "MINOR_REVISION",
+    "MAJOR_REVISION",
+    "REVISION_SUBMITTED",
+    "ACCEPTED",
+    "IN_PRODUCTION",
+    "PROOFING",
+    "SCHEDULED",
+    "PUBLISHED",
+    "REJECTED",
+    "WITHDRAWN"
+  ],
+  "terminal_states": [
+    "PUBLISHED",
+    "REJECTED",
+    "WITHDRAWN"
+  ],
+  "transitions": {
+    "DRAFT": {
+      "SUBMITTED": [
+        "author"
+      ]
+    },
+    "SUBMITTED": {
+      "TECHNICAL_CHECK": [
+        "system"
+      ],
+      "WITHDRAWN": [
+        "author"
+      ]
+    },
+    "TECHNICAL_CHECK": {
+      "EDITORIAL_SCREENING": [
+        "editor",
+        "eic"
+      ],
+      "DRAFT": [
+        "editor",
+        "eic"
+      ],
+      "WITHDRAWN": [
+        "author"
+      ]
+    },
+    "EDITORIAL_SCREENING": {
+      "EDITOR_ASSIGNED": [
+        "eic"
+      ],
+      "REJECTED": [
+        "editor",
+        "eic"
+      ],
+      "WITHDRAWN": [
+        "author"
+      ]
+    },
+    "EDITOR_ASSIGNED": {
+      "REVIEWERS_INVITED": [
+        "editor",
+        "eic"
+      ],
+      "REJECTED": [
+        "editor",
+        "eic"
+      ],
+      "WITHDRAWN": [
+        "author"
+      ]
+    },
+    "REVIEWERS_INVITED": {
+      "IN_REVIEW": [
+        "system"
+      ],
+      "WITHDRAWN": [
+        "author"
+      ]
+    },
+    "IN_REVIEW": {
+      "DECISION_PENDING": [
+        "system",
+        "editor",
+        "eic"
+      ],
+      "WITHDRAWN": [
+        "author"
+      ]
+    },
+    "DECISION_PENDING": {
+      "ACCEPTED": [
+        "editor",
+        "eic"
+      ],
+      "MINOR_REVISION": [
+        "editor",
+        "eic"
+      ],
+      "MAJOR_REVISION": [
+        "editor",
+        "eic"
+      ],
+      "REJECTED": [
+        "editor",
+        "eic"
+      ],
+      "WITHDRAWN": [
+        "author"
+      ]
+    },
+    "MINOR_REVISION": {
+      "REVISION_SUBMITTED": [
+        "author"
+      ],
+      "WITHDRAWN": [
+        "author"
+      ]
+    },
+    "MAJOR_REVISION": {
+      "REVISION_SUBMITTED": [
+        "author"
+      ],
+      "WITHDRAWN": [
+        "author"
+      ]
+    },
+    "REVISION_SUBMITTED": {
+      "REVIEWERS_INVITED": [
+        "editor",
+        "eic"
+      ],
+      "DECISION_PENDING": [
+        "editor",
+        "eic"
+      ],
+      "WITHDRAWN": [
+        "author"
+      ]
+    },
+    "ACCEPTED": {
+      "IN_PRODUCTION": [
+        "editor",
+        "eic",
+        "production"
+      ]
+    },
+    "IN_PRODUCTION": {
+      "PROOFING": [
+        "editor",
+        "eic",
+        "production"
+      ]
+    },
+    "PROOFING": {
+      "SCHEDULED": [
+        "editor",
+        "eic",
+        "production"
+      ]
+    },
+    "SCHEDULED": {
+      "PUBLISHED": [
+        "eic"
+      ]
+    }
+  },
+  "system_transitions": {
+    "SUBMITTED": [
+      "TECHNICAL_CHECK"
+    ],
+    "TECHNICAL_CHECK": [
+      "EDITORIAL_SCREENING"
+    ],
+    "REVIEWERS_INVITED": [
+      "IN_REVIEW"
+    ],
+    "IN_REVIEW": [
+      "DECISION_PENDING"
+    ],
+    "DECISION_PENDING": [
+      "ACCEPTED",
+      "MINOR_REVISION",
+      "MAJOR_REVISION",
+      "REJECTED"
+    ],
+    "ACCEPTED": [
+      "IN_PRODUCTION"
+    ],
+    "PROOFING": [
+      "SCHEDULED"
+    ],
+    "SCHEDULED": [
+      "PUBLISHED"
+    ]
+  },
+  "withdrawable_from": [
+    "SUBMITTED",
+    "TECHNICAL_CHECK",
+    "EDITORIAL_SCREENING",
+    "EDITOR_ASSIGNED",
+    "REVIEWERS_INVITED",
+    "IN_REVIEW",
+    "DECISION_PENDING",
+    "MINOR_REVISION",
+    "MAJOR_REVISION",
+    "REVISION_SUBMITTED"
+  ],
+  "permissions": {
+    "public": [
+      "public.read"
+    ],
+    "author": [
+      "ms.create",
+      "ms.track.own",
+      "ms.withdraw",
+      "ms.revise",
+      "file.upload.own",
+      "proof.approve"
+    ],
+    "reviewer": [
+      "review.respond",
+      "review.submit",
+      "ms.view.assigned"
+    ],
+    "editor": [
+      "queue.view",
+      "screen",
+      "invite",
+      "decide",
+      "message",
+      "production",
+      "identity.reviewer",
+      "identity.author",
+      "extend",
+      "analytics.own",
+      "audit.assigned",
+      "tasks.own"
+    ],
+    "eic": [
+      "queue.view",
+      "queue.view.all",
+      "screen",
+      "assign",
+      "invite",
+      "decide",
+      "message",
+      "production",
+      "publish",
+      "identity.reviewer",
+      "identity.author",
+      "extend",
+      "override",
+      "settings",
+      "analytics",
+      "audit.view",
+      "tasks.manage",
+      "tasks.own"
+    ],
+    "admin": [
+      "users.manage",
+      "settings",
+      "analytics",
+      "audit.view",
+      "breakglass",
+      "ms.metadata",
+      "tasks.manage",
+      "tasks.own"
+    ],
+    "system": [
+      "*"
+    ],
+    "office": [
+      "queue.view",
+      "queue.view.all",
+      "screen",
+      "message",
+      "tasks.own"
+    ],
+    "production": [
+      "production",
+      "tasks.own"
+    ],
+    "integrity": [
+      "queue.view",
+      "audit.view",
+      "tasks.own"
+    ]
+  },
+  "mfa_required_roles": [
+    "editor",
+    "eic",
+    "admin",
+    "office",
+    "production",
+    "integrity"
+  ],
+  "declarations": [
+    {
+      "key": "originality",
+      "text": "The work is original, not under consideration elsewhere, and not previously published."
+    },
+    {
+      "key": "ethics",
+      "text": "Ethical approval was obtained where required (or is not applicable)."
+    },
+    {
+      "key": "coi",
+      "text": "All conflicts of interest are declared (or there are none)."
+    },
+    {
+      "key": "funding",
+      "text": "All funding sources are declared (or there are none)."
+    },
+    {
+      "key": "data",
+      "text": "A data availability statement is included in the manuscript."
+    },
+    {
+      "key": "ai",
+      "text": "Any use of AI tools in preparing the work is disclosed in the manuscript."
+    },
+    {
+      "key": "consent",
+      "text": "All authors have consented to this submission."
+    }
+  ],
+  "submission_rules": {
+    "abstract_min_chars": 50,
+    "keywords_min": 3
+  },
+  "default_deadlines_days": {
+    "screening": 3,
+    "assign": 2,
+    "invite": 5,
+    "review": 21,
+    "minor": 14,
+    "major": 30,
+    "decision": 7,
+    "production": 14
+  },
+  "reminder_ladder": [
+    {
+      "step": "T-3",
+      "offset_days": -3
+    },
+    {
+      "step": "T",
+      "offset_days": 0
+    },
+    {
+      "step": "T+1",
+      "offset_days": 1
+    },
+    {
+      "step": "T+3",
+      "offset_days": 3
+    },
+    {
+      "step": "T+7",
+      "offset_days": 7
+    }
+  ],
+  "review_mode_default": "double",
+  "automation_defaults": {
+    "autoScreen": true,
+    "autoProduction": true,
+    "autoPublish": true,
+    "autoDecide": true,
+    "alerts": true
+  },
+  "countries": {
+    "AF": "Afghanistan",
+    "AX": "Åland Islands",
+    "AL": "Albania",
+    "DZ": "Algeria",
+    "AS": "American Samoa",
+    "AD": "Andorra",
+    "AO": "Angola",
+    "AI": "Anguilla",
+    "AQ": "Antarctica",
+    "AG": "Antigua & Barbuda",
+    "AR": "Argentina",
+    "AM": "Armenia",
+    "AW": "Aruba",
+    "AU": "Australia",
+    "AT": "Austria",
+    "AZ": "Azerbaijan",
+    "BS": "Bahamas",
+    "BH": "Bahrain",
+    "BD": "Bangladesh",
+    "BB": "Barbados",
+    "BY": "Belarus",
+    "BE": "Belgium",
+    "BZ": "Belize",
+    "BJ": "Benin",
+    "BM": "Bermuda",
+    "BT": "Bhutan",
+    "BO": "Bolivia",
+    "BA": "Bosnia & Herzegovina",
+    "BW": "Botswana",
+    "BV": "Bouvet Island",
+    "BR": "Brazil",
+    "IO": "British Indian Ocean Territory",
+    "VG": "British Virgin Islands",
+    "BN": "Brunei",
+    "BG": "Bulgaria",
+    "BF": "Burkina Faso",
+    "BI": "Burundi",
+    "KH": "Cambodia",
+    "CM": "Cameroon",
+    "CA": "Canada",
+    "CV": "Cape Verde",
+    "BQ": "Caribbean Netherlands",
+    "KY": "Cayman Islands",
+    "CF": "Central African Republic",
+    "TD": "Chad",
+    "CL": "Chile",
+    "CN": "China",
+    "CX": "Christmas Island",
+    "CC": "Cocos (Keeling) Islands",
+    "CO": "Colombia",
+    "KM": "Comoros",
+    "CK": "Cook Islands",
+    "CR": "Costa Rica",
+    "CI": "Côte d’Ivoire",
+    "HR": "Croatia",
+    "CU": "Cuba",
+    "CW": "Curaçao",
+    "CY": "Cyprus",
+    "CZ": "Czechia",
+    "CD": "Democratic Republic of the Congo",
+    "DK": "Denmark",
+    "DJ": "Djibouti",
+    "DM": "Dominica",
+    "DO": "Dominican Republic",
+    "EC": "Ecuador",
+    "EG": "Egypt",
+    "SV": "El Salvador",
+    "GQ": "Equatorial Guinea",
+    "ER": "Eritrea",
+    "EE": "Estonia",
+    "SZ": "Eswatini",
+    "ET": "Ethiopia",
+    "FK": "Falkland Islands",
+    "FO": "Faroe Islands",
+    "FJ": "Fiji",
+    "FI": "Finland",
+    "FR": "France",
+    "GF": "French Guiana",
+    "PF": "French Polynesia",
+    "TF": "French Southern Territories",
+    "GA": "Gabon",
+    "GM": "Gambia",
+    "GE": "Georgia",
+    "DE": "Germany",
+    "GH": "Ghana",
+    "GI": "Gibraltar",
+    "GR": "Greece",
+    "GL": "Greenland",
+    "GD": "Grenada",
+    "GP": "Guadeloupe",
+    "GU": "Guam",
+    "GT": "Guatemala",
+    "GG": "Guernsey",
+    "GN": "Guinea",
+    "GW": "Guinea-Bissau",
+    "GY": "Guyana",
+    "HT": "Haiti",
+    "HM": "Heard & McDonald Islands",
+    "HN": "Honduras",
+    "HK": "Hong Kong",
+    "HU": "Hungary",
+    "IS": "Iceland",
+    "IN": "India",
+    "ID": "Indonesia",
+    "IR": "Iran",
+    "IQ": "Iraq",
+    "IE": "Ireland",
+    "IM": "Isle of Man",
+    "IL": "Israel",
+    "IT": "Italy",
+    "JM": "Jamaica",
+    "JP": "Japan",
+    "JE": "Jersey",
+    "JO": "Jordan",
+    "KZ": "Kazakhstan",
+    "KE": "Kenya",
+    "KI": "Kiribati",
+    "XK": "Kosovo",
+    "KW": "Kuwait",
+    "KG": "Kyrgyzstan",
+    "LA": "Laos",
+    "LV": "Latvia",
+    "LB": "Lebanon",
+    "LS": "Lesotho",
+    "LR": "Liberia",
+    "LY": "Libya",
+    "LI": "Liechtenstein",
+    "LT": "Lithuania",
+    "LU": "Luxembourg",
+    "MO": "Macao",
+    "MG": "Madagascar",
+    "MW": "Malawi",
+    "MY": "Malaysia",
+    "MV": "Maldives",
+    "ML": "Mali",
+    "MT": "Malta",
+    "MH": "Marshall Islands",
+    "MQ": "Martinique",
+    "MR": "Mauritania",
+    "MU": "Mauritius",
+    "YT": "Mayotte",
+    "MX": "Mexico",
+    "FM": "Micronesia",
+    "MD": "Moldova",
+    "MC": "Monaco",
+    "MN": "Mongolia",
+    "ME": "Montenegro",
+    "MS": "Montserrat",
+    "MA": "Morocco",
+    "MZ": "Mozambique",
+    "MM": "Myanmar",
+    "NA": "Namibia",
+    "NR": "Nauru",
+    "NP": "Nepal",
+    "NL": "Netherlands",
+    "NC": "New Caledonia",
+    "NZ": "New Zealand",
+    "NI": "Nicaragua",
+    "NE": "Niger",
+    "NG": "Nigeria",
+    "NU": "Niue",
+    "NF": "Norfolk Island",
+    "KP": "North Korea",
+    "MK": "North Macedonia",
+    "MP": "Northern Mariana Islands",
+    "NO": "Norway",
+    "OM": "Oman",
+    "PK": "Pakistan",
+    "PW": "Palau",
+    "PS": "Palestine",
+    "PA": "Panama",
+    "PG": "Papua New Guinea",
+    "PY": "Paraguay",
+    "PE": "Peru",
+    "PH": "Philippines",
+    "PN": "Pitcairn Islands",
+    "PL": "Poland",
+    "PT": "Portugal",
+    "PR": "Puerto Rico",
+    "QA": "Qatar",
+    "CG": "Republic of the Congo",
+    "RE": "Réunion",
+    "RO": "Romania",
+    "RU": "Russia",
+    "RW": "Rwanda",
+    "WS": "Samoa",
+    "SM": "San Marino",
+    "ST": "São Tomé & Príncipe",
+    "SA": "Saudi Arabia",
+    "SN": "Senegal",
+    "RS": "Serbia",
+    "SC": "Seychelles",
+    "SL": "Sierra Leone",
+    "SG": "Singapore",
+    "SX": "Sint Maarten",
+    "SK": "Slovakia",
+    "SI": "Slovenia",
+    "SB": "Solomon Islands",
+    "SO": "Somalia",
+    "ZA": "South Africa",
+    "GS": "South Georgia & South Sandwich Islands",
+    "KR": "South Korea",
+    "SS": "South Sudan",
+    "ES": "Spain",
+    "LK": "Sri Lanka",
+    "BL": "St. Barthélemy",
+    "SH": "St. Helena",
+    "KN": "St. Kitts & Nevis",
+    "LC": "St. Lucia",
+    "MF": "St. Martin",
+    "PM": "St. Pierre & Miquelon",
+    "VC": "St. Vincent & Grenadines",
+    "SD": "Sudan",
+    "SR": "Suriname",
+    "SJ": "Svalbard & Jan Mayen",
+    "SE": "Sweden",
+    "CH": "Switzerland",
+    "SY": "Syria",
+    "TW": "Taiwan",
+    "TJ": "Tajikistan",
+    "TZ": "Tanzania",
+    "TH": "Thailand",
+    "TL": "Timor-Leste",
+    "TG": "Togo",
+    "TK": "Tokelau",
+    "TO": "Tonga",
+    "TT": "Trinidad & Tobago",
+    "TN": "Tunisia",
+    "TR": "Türkiye",
+    "TM": "Turkmenistan",
+    "TC": "Turks & Caicos Islands",
+    "TV": "Tuvalu",
+    "UM": "U.S. Outlying Islands",
+    "VI": "U.S. Virgin Islands",
+    "UG": "Uganda",
+    "UA": "Ukraine",
+    "AE": "United Arab Emirates",
+    "GB": "United Kingdom",
+    "US": "United States",
+    "UY": "Uruguay",
+    "UZ": "Uzbekistan",
+    "VU": "Vanuatu",
+    "VA": "Vatican City",
+    "VE": "Venezuela",
+    "VN": "Vietnam",
+    "WF": "Wallis & Futuna",
+    "EH": "Western Sahara",
+    "YE": "Yemen",
+    "ZM": "Zambia",
+    "ZW": "Zimbabwe"
+  },
+  "article_types": [
+    {
+      "key": "research-article",
+      "name": "Research article",
+      "research": true
+    },
+    {
+      "key": "review-article",
+      "name": "Review article",
+      "research": true
+    },
+    {
+      "key": "policy-paper",
+      "name": "Empirical policy paper",
+      "research": true
+    },
+    {
+      "key": "conceptual-paper",
+      "name": "Conceptual paper",
+      "research": true
+    },
+    {
+      "key": "case-study",
+      "name": "Case study",
+      "research": true
+    },
+    {
+      "key": "research-note",
+      "name": "Research note",
+      "research": true
+    },
+    {
+      "key": "data-paper",
+      "name": "Data paper",
+      "research": true
+    },
+    {
+      "key": "policy-brief",
+      "name": "Policy brief",
+      "research": false
+    },
+    {
+      "key": "invited-perspective",
+      "name": "Invited perspective",
+      "research": false
+    },
+    {
+      "key": "book-review",
+      "name": "Book review",
+      "research": false
+    },
+    {
+      "key": "editorial",
+      "name": "Editorial",
+      "research": false
+    }
+  ],
+  "home_country": "RW",
+  "limits": {
+    "reviewer_active_cap": 3,
+    "max_file_mb": 100,
+    "allowed_ext": [
+      "docx",
+      "pdf",
+      "csv",
+      "xlsx",
+      "txt",
+      "zip"
+    ]
+  },
+  "indexing": [
+    {
+      "id": "issn",
+      "name": "ISSN registration",
+      "stage": "Registration required",
+      "url": "https://www.issn.org/",
+      "docs": [
+        "ISSN application form",
+        "Journal title page and first issue or sample"
+      ],
+      "criteria": [
+        {
+          "id": "issn_online",
+          "label": "An online ISSN (eISSN) is registered and shown on the journal",
+          "fact": "issn_online",
+          "op": "true"
+        }
+      ]
+    },
+    {
+      "id": "crossref",
+      "name": "Crossref DOI integration",
+      "stage": "Integration required",
+      "url": "https://www.crossref.org/",
+      "docs": [
+        "Crossref membership agreement",
+        "DOI prefix confirmation"
+      ],
+      "criteria": [
+        {
+          "id": "doi_prefix",
+          "label": "A DOI prefix from Crossref is configured",
+          "fact": "doi_prefix_set",
+          "op": "true"
+        },
+        {
+          "id": "doi_share",
+          "label": "Every published article has a DOI",
+          "fact": "doi_share",
+          "op": "gte",
+          "value": 1
+        },
+        {
+          "id": "doi_deposit",
+          "label": "Every DOI deposit was accepted by Crossref",
+          "fact": "doi_deposit_success",
+          "op": "gte",
+          "value": 1
+        }
+      ]
+    },
+    {
+      "id": "scholar",
+      "name": "Google Scholar",
+      "stage": "Discovery configuration",
+      "url": "https://scholar.google.com/intl/en/scholar/inclusion.html",
+      "docs": [],
+      "criteria": [
+        {
+          "id": "open_pages",
+          "label": "Articles are openly readable at stable web addresses",
+          "fact": "open_license_share",
+          "op": "gte",
+          "value": 1
+        },
+        {
+          "id": "landing_ok",
+          "label": "Every article page carries the citation metadata tags and a PDF link",
+          "fact": "landing_ok_share",
+          "op": "gte",
+          "value": 1
+        },
+        {
+          "id": "has_articles",
+          "label": "At least one article is published",
+          "fact": "published_count",
+          "op": "gte",
+          "value": 1
+        }
+      ]
+    },
+    {
+      "id": "openalex",
+      "name": "OpenAlex",
+      "stage": "Metadata configuration",
+      "url": "https://openalex.org/",
+      "docs": [],
+      "criteria": [
+        {
+          "id": "issn_online",
+          "label": "An ISSN is registered (OpenAlex matches journals by ISSN)",
+          "fact": "issn_online",
+          "op": "true"
+        },
+        {
+          "id": "doi_share",
+          "label": "Every published article has a DOI",
+          "fact": "doi_share",
+          "op": "gte",
+          "value": 1
+        },
+        {
+          "id": "meta_complete",
+          "label": "Article metadata is complete (abstract, keywords, author affiliations)",
+          "fact": "metadata_complete_share",
+          "op": "gte",
+          "value": 0.95,
+          "benchmark": true
+        },
+        {
+          "id": "oai_ok",
+          "label": "The OAI-PMH feed lists every published article without errors",
+          "fact": "oai_ok",
+          "op": "true"
+        }
+      ]
+    },
+    {
+      "id": "base",
+      "name": "BASE",
+      "stage": "Discovery configuration",
+      "url": "https://www.base-search.net/about/en/suggest.php",
+      "docs": [
+        "Harvesting registration request to BASE"
+      ],
+      "criteria": [
+        {
+          "id": "has_articles",
+          "label": "At least one article is published",
+          "fact": "published_count",
+          "op": "gte",
+          "value": 1
+        },
+        {
+          "id": "oai_ok",
+          "label": "The OAI-PMH feed lists every published article without errors",
+          "fact": "oai_ok",
+          "op": "true"
+        }
+      ]
+    },
+    {
+      "id": "core",
+      "name": "CORE",
+      "stage": "Discovery configuration",
+      "url": "https://core.ac.uk/services/",
+      "docs": [
+        "Provider onboarding request to CORE"
+      ],
+      "criteria": [
+        {
+          "id": "oai_ok",
+          "label": "The OAI-PMH feed lists every published article without errors",
+          "fact": "oai_ok",
+          "op": "true"
+        },
+        {
+          "id": "open_licence",
+          "label": "Every article states an open licence",
+          "fact": "open_license_share",
+          "op": "gte",
+          "value": 1
+        },
+        {
+          "id": "meta_complete",
+          "label": "Article metadata is complete",
+          "fact": "metadata_complete_share",
+          "op": "gte",
+          "value": 0.95,
+          "benchmark": true
+        }
+      ]
+    },
+    {
+      "id": "semanticscholar",
+      "name": "Semantic Scholar",
+      "stage": "Discovery configuration",
+      "url": "https://www.semanticscholar.org/",
+      "docs": [],
+      "criteria": [
+        {
+          "id": "has_articles",
+          "label": "At least one article is published",
+          "fact": "published_count",
+          "op": "gte",
+          "value": 1
+        },
+        {
+          "id": "doi_share",
+          "label": "Every published article has a DOI",
+          "fact": "doi_share",
+          "op": "gte",
+          "value": 1
+        },
+        {
+          "id": "landing_ok",
+          "label": "Every article page carries the citation metadata tags and a PDF link",
+          "fact": "landing_ok_share",
+          "op": "gte",
+          "value": 1
+        }
+      ]
+    },
+    {
+      "id": "dimensions",
+      "name": "Dimensions",
+      "stage": "Discovery configuration",
+      "url": "https://www.dimensions.ai/",
+      "docs": [],
+      "criteria": [
+        {
+          "id": "has_articles",
+          "label": "At least one article is published",
+          "fact": "published_count",
+          "op": "gte",
+          "value": 1
+        },
+        {
+          "id": "doi_share",
+          "label": "Every published article has a DOI",
+          "fact": "doi_share",
+          "op": "gte",
+          "value": 1
+        },
+        {
+          "id": "meta_complete",
+          "label": "Article metadata is complete",
+          "fact": "metadata_complete_share",
+          "op": "gte",
+          "value": 0.95,
+          "benchmark": true
+        }
+      ]
+    },
+    {
+      "id": "road",
+      "name": "ROAD",
+      "stage": "Registration follows the ISSN",
+      "url": "https://road.issn.org/",
+      "docs": [],
+      "criteria": [
+        {
+          "id": "issn_online",
+          "label": "An online ISSN is registered",
+          "fact": "issn_online",
+          "op": "true"
+        },
+        {
+          "id": "open_licence",
+          "label": "Every article states an open licence",
+          "fact": "open_license_share",
+          "op": "gte",
+          "value": 1
+        }
+      ]
+    },
+    {
+      "id": "repec",
+      "name": "RePEc",
+      "stage": "Subject discovery",
+      "url": "https://ideas.repec.org/",
+      "docs": [
+        "RePEc archive registration (ReDIF files)"
+      ],
+      "criteria": [
+        {
+          "id": "has_articles",
+          "label": "Economics content is published",
+          "fact": "published_count",
+          "op": "gte",
+          "value": 1
+        },
+        {
+          "id": "repec_archive",
+          "label": "A RePEc archive has been set up and accepted",
+          "fact": "repec_archive",
+          "op": "true",
+          "manual": true
+        }
+      ]
+    },
+    {
+      "id": "doaj",
+      "name": "DOAJ",
+      "stage": "Eligibility monitoring",
+      "url": "https://doaj.org/apply/guide",
+      "docs": [
+        "DOAJ application form answers",
+        "Link to the editorial board page",
+        "Link to the peer-review and publishing-ethics pages"
+      ],
+      "criteria": [
+        {
+          "id": "issn_online",
+          "label": "An ISSN is registered",
+          "fact": "issn_online",
+          "op": "true"
+        },
+        {
+          "id": "board_public",
+          "label": "An editor and an editorial board are listed publicly",
+          "fact": "board_public",
+          "op": "true"
+        },
+        {
+          "id": "peer_review_public",
+          "label": "The peer-review process is described publicly",
+          "fact": "peer_review_public",
+          "op": "true",
+          "manual": true
+        },
+        {
+          "id": "track_record",
+          "label": "More than a year of publishing, or at least ten open-access research articles",
+          "fact": "doaj_track_record",
+          "op": "true"
+        },
+        {
+          "id": "two_reviewers",
+          "label": "Each decided article had at least two independent reviewers",
+          "fact": "reviews_per_paper_min",
+          "op": "gte",
+          "value": 2
+        },
+        {
+          "id": "open_licence",
+          "label": "Every article states an open licence (not \"all rights reserved\")",
+          "fact": "open_license_share",
+          "op": "gte",
+          "value": 1
+        },
+        {
+          "id": "ethics_public",
+          "label": "A publication-ethics statement is published",
+          "fact": "ethics_public",
+          "op": "true",
+          "manual": true
+        },
+        {
+          "id": "apc_stated",
+          "label": "Fees (or the absence of fees) are stated clearly",
+          "fact": "apc_stated",
+          "op": "true",
+          "manual": true
+        }
+      ]
+    },
+    {
+      "id": "ajol",
+      "name": "AJOL",
+      "stage": "Application preparation",
+      "url": "https://ajol.info/index.php/ajol/resources-for-journals",
+      "docs": [
+        "AJOL application form (request it from AJOL)",
+        "Archive of PDF articles from all past issues",
+        "Permission for AJOL to run an article download service"
+      ],
+      "criteria": [
+        {
+          "id": "issn_online",
+          "label": "A registered ISSN and eISSN",
+          "fact": "issn_online",
+          "op": "true"
+        },
+        {
+          "id": "board_public",
+          "label": "An active editorial board with affiliations and contact details",
+          "fact": "board_public",
+          "op": "true"
+        },
+        {
+          "id": "african_published",
+          "label": "The journal is published in Africa",
+          "fact": "african_published",
+          "op": "true",
+          "manual": true
+        },
+        {
+          "id": "permissions",
+          "label": "Permission for AJOL to operate an article download service is granted",
+          "fact": "ajol_permissions",
+          "op": "true",
+          "manual": true
+        },
+        {
+          "id": "regular",
+          "label": "Content is supplied regularly and on time",
+          "fact": "regularity_ok",
+          "op": "true"
+        }
+      ]
+    },
+    {
+      "id": "ebsco",
+      "name": "EBSCO",
+      "stage": "Application after a publishing record exists",
+      "url": "https://www.ebsco.com/",
+      "docs": [
+        "EBSCO indexing request (publisher application)"
+      ],
+      "criteria": [
+        {
+          "id": "issn_online",
+          "label": "An ISSN is registered",
+          "fact": "issn_online",
+          "op": "true"
+        },
+        {
+          "id": "history",
+          "label": "An established publishing record (project benchmark: twelve months)",
+          "fact": "history_months",
+          "op": "gte",
+          "value": 12,
+          "benchmark": true
+        },
+        {
+          "id": "meta_complete",
+          "label": "Article metadata is complete",
+          "fact": "metadata_complete_share",
+          "op": "gte",
+          "value": 0.95,
+          "benchmark": true
+        },
+        {
+          "id": "peer_review_public",
+          "label": "Peer review is described publicly",
+          "fact": "peer_review_public",
+          "op": "true",
+          "manual": true
+        }
+      ]
+    },
+    {
+      "id": "proquest",
+      "name": "ProQuest",
+      "stage": "Application after a publishing record exists",
+      "url": "https://www.proquest.com/",
+      "docs": [
+        "Content selection and delivery agreement"
+      ],
+      "criteria": [
+        {
+          "id": "issn_online",
+          "label": "An ISSN is registered",
+          "fact": "issn_online",
+          "op": "true"
+        },
+        {
+          "id": "history",
+          "label": "An established publishing record (project benchmark: twelve months)",
+          "fact": "history_months",
+          "op": "gte",
+          "value": 12,
+          "benchmark": true
+        },
+        {
+          "id": "meta_complete",
+          "label": "Article metadata is complete",
+          "fact": "metadata_complete_share",
+          "op": "gte",
+          "value": 0.95,
+          "benchmark": true
+        }
+      ]
+    },
+    {
+      "id": "scopus",
+      "name": "Scopus",
+      "stage": "Eligibility monitoring",
+      "url": "https://www.elsevier.com/products/scopus/content/content-policy-and-selection",
+      "docs": [
+        "Title suggestion form answers",
+        "Evidence of two years of publishing",
+        "Peer-review and ethics statements"
+      ],
+      "criteria": [
+        {
+          "id": "issn_online",
+          "label": "An ISSN is registered",
+          "fact": "issn_online",
+          "op": "true"
+        },
+        {
+          "id": "history",
+          "label": "At least two years of publishing history",
+          "fact": "history_months",
+          "op": "gte",
+          "value": 24
+        },
+        {
+          "id": "peer_review_public",
+          "label": "Peer review is described publicly",
+          "fact": "peer_review_public",
+          "op": "true",
+          "manual": true
+        },
+        {
+          "id": "ethics_public",
+          "label": "A publication-ethics and malpractice statement is published",
+          "fact": "ethics_public",
+          "op": "true",
+          "manual": true
+        },
+        {
+          "id": "english",
+          "label": "Titles and abstracts are in English",
+          "fact": "english_abstracts",
+          "op": "true",
+          "manual": true
+        },
+        {
+          "id": "regular",
+          "label": "Issues appear regularly and on time",
+          "fact": "regularity_ok",
+          "op": "true"
+        },
+        {
+          "id": "intl_board",
+          "label": "The editorial board spans several countries",
+          "fact": "board_countries",
+          "op": "gte",
+          "value": 3,
+          "benchmark": true
+        },
+        {
+          "id": "intl_authors",
+          "label": "Published authors come from several countries",
+          "fact": "author_countries",
+          "op": "gte",
+          "value": 3,
+          "benchmark": true
+        },
+        {
+          "id": "citations",
+          "label": "Citation performance (checked by Scopus, not by this system)",
+          "fact": "citations",
+          "op": "true",
+          "external": true
+        }
+      ]
+    },
+    {
+      "id": "wos",
+      "name": "Web of Science",
+      "stage": "Eligibility monitoring",
+      "url": "https://clarivate.com/academia-government/scientific-and-academic-research/research-discovery-and-referencing/web-of-science/web-of-science-journal-evaluation-process-and-selection-criteria/",
+      "docs": [
+        "Journal submission form answers"
+      ],
+      "criteria": [
+        {
+          "id": "peer_review_public",
+          "label": "Peer review is described publicly",
+          "fact": "peer_review_public",
+          "op": "true",
+          "manual": true
+        },
+        {
+          "id": "ethics_public",
+          "label": "A publication-ethics statement is published",
+          "fact": "ethics_public",
+          "op": "true",
+          "manual": true
+        },
+        {
+          "id": "board_public",
+          "label": "The editorial board is listed publicly",
+          "fact": "board_public",
+          "op": "true"
+        },
+        {
+          "id": "regular",
+          "label": "Publication is regular and timely",
+          "fact": "regularity_ok",
+          "op": "true"
+        },
+        {
+          "id": "meta_complete",
+          "label": "Article metadata is complete",
+          "fact": "metadata_complete_share",
+          "op": "gte",
+          "value": 0.95,
+          "benchmark": true
+        },
+        {
+          "id": "intl_board",
+          "label": "The editorial board spans several countries",
+          "fact": "board_countries",
+          "op": "gte",
+          "value": 3,
+          "benchmark": true
+        },
+        {
+          "id": "intl_authors",
+          "label": "Published authors come from several countries",
+          "fact": "author_countries",
+          "op": "gte",
+          "value": 3,
+          "benchmark": true
+        },
+        {
+          "id": "citations",
+          "label": "Citation performance (checked by Clarivate, not by this system)",
+          "fact": "citations",
+          "op": "true",
+          "external": true
+        }
+      ]
+    }
+  ],
+  "indexing_status": {
+    "not_configured": "Not configured",
+    "configured": "Configured",
+    "awaiting_eligibility": "Awaiting eligibility",
+    "application_submitted": "Application submitted",
+    "under_review": "Under review",
+    "confirmed": "Confirmed coverage",
+    "action_required": "Action required"
+  },
+  "quarterly": {
+    "sections": [
+      {
+        "id": "submissions",
+        "title": "Submissions and decisions",
+        "kpis": [
+          {
+            "key": "submissions_received",
+            "label": "Submissions received",
+            "unit": "count",
+            "def": "Manuscripts submitted in the quarter (drafts are not counted)."
+          },
+          {
+            "key": "submissions_change",
+            "label": "Change from the previous quarter",
+            "unit": "percent_change",
+            "def": "Submissions received, compared with the quarter before."
+          },
+          {
+            "key": "outside_institution_share",
+            "label": "Submissions with no author from the publishing institution",
+            "unit": "percent",
+            "def": "Share of submissions received in which no author names the publishing institution (the University of Kigali) in their affiliation. A matching name is a text match, not a verified link."
+          },
+          {
+            "key": "decisions_made",
+            "label": "Decisions issued",
+            "unit": "count",
+            "def": "Editorial decisions issued in the quarter, including desk rejections and automatic decisions."
+          },
+          {
+            "key": "automatic_decision_share",
+            "label": "Decisions issued automatically",
+            "unit": "percent",
+            "def": "Share of the decisions above that the decision rule issued when the reviewers agreed."
+          },
+          {
+            "key": "acceptance_rate",
+            "label": "Acceptance rate",
+            "unit": "percent",
+            "def": "Acceptances as a share of acceptances plus rejections (desk rejections included) decided in the quarter. Revision requests are not counted either way."
+          }
+        ]
+      },
+      {
+        "id": "speed",
+        "title": "Speed",
+        "kpis": [
+          {
+            "key": "days_to_screening",
+            "label": "Median days from submission to first editorial screening outcome",
+            "unit": "days",
+            "def": "For manuscripts whose editor was assigned or which were desk-rejected in the quarter: days from submission to that first outcome."
+          },
+          {
+            "key": "days_to_first_decision",
+            "label": "Median days from submission to first decision",
+            "unit": "days",
+            "def": "For manuscripts first decided in the quarter: days from submission to the first decision (any type)."
+          },
+          {
+            "key": "days_acceptance_to_publication",
+            "label": "Median days from acceptance to publication",
+            "unit": "days",
+            "def": "For articles published in the quarter: days from the accepting decision to publication."
+          }
+        ]
+      },
+      {
+        "id": "review",
+        "title": "Peer review",
+        "kpis": [
+          {
+            "key": "reviewer_acceptance_rate",
+            "label": "Reviewer acceptance rate",
+            "unit": "percent",
+            "def": "Of invitations answered in the quarter, the share that were accepted. Invitations that expired unanswered are not counted."
+          },
+          {
+            "key": "reviews_submitted",
+            "label": "Review reports received",
+            "unit": "count",
+            "def": "Review reports submitted in the quarter."
+          },
+          {
+            "key": "reviews_on_time_share",
+            "label": "Reports delivered on time",
+            "unit": "percent",
+            "def": "Of reports submitted in the quarter, the share handed in by the due date (the review deadline counted from the day the reviewer accepted, plus any extension)."
+          }
+        ]
+      },
+      {
+        "id": "publication",
+        "title": "Publication",
+        "kpis": [
+          {
+            "key": "articles_published",
+            "label": "Articles published",
+            "unit": "count",
+            "def": "Articles published in the quarter."
+          },
+          {
+            "key": "research_articles_published",
+            "label": "Research articles published",
+            "unit": "count",
+            "def": "Of those, articles whose type is research content (not book reviews, editorials, policy briefs or invited perspectives)."
+          },
+          {
+            "key": "research_articles_year_to_date",
+            "label": "Research articles published this year",
+            "unit": "count",
+            "def": "Research articles published from 1 January to the end of the quarter."
+          },
+          {
+            "key": "issues_published",
+            "label": "Issues published",
+            "unit": "count",
+            "def": "Issues whose publication date falls in the quarter."
+          }
+        ]
+      },
+      {
+        "id": "reach",
+        "title": "Reach and diversity",
+        "kpis": [
+          {
+            "key": "author_countries",
+            "label": "Countries of the authors published",
+            "unit": "count",
+            "def": "Different countries among the authors of articles published in the quarter (authors with no country recorded are not counted)."
+          },
+          {
+            "key": "international_author_share",
+            "label": "Authors from outside the home country",
+            "unit": "percent",
+            "def": "Share of the published authors with a recorded country whose country is not Rwanda."
+          },
+          {
+            "key": "orcid_share",
+            "label": "Published authors with an ORCID iD",
+            "unit": "percent",
+            "def": "Share of the authors of articles published in the quarter who gave an ORCID iD. The iD is checked for format only."
+          },
+          {
+            "key": "ror_share",
+            "label": "Published authors with a ROR id",
+            "unit": "percent",
+            "def": "Share of the authors of articles published in the quarter who gave a ROR id. The id is checked for format only."
+          },
+          {
+            "key": "board_countries",
+            "label": "Countries on the editorial board",
+            "unit": "count",
+            "def": "Different countries recorded for the editorial board on the Indexing page (members with no country are not counted)."
+          }
+        ]
+      },
+      {
+        "id": "integrity",
+        "title": "Integrity and infrastructure",
+        "kpis": [
+          {
+            "key": "doi_deposit_success_share",
+            "label": "Articles whose DOI deposit Crossref accepted",
+            "unit": "percent",
+            "def": "Of articles published in the quarter, the share whose Crossref deposit is recorded as accepted. Crossref is not contacted from here."
+          },
+          {
+            "key": "metadata_complete_share",
+            "label": "Articles with complete metadata",
+            "unit": "percent",
+            "def": "Of articles published in the quarter, the share with an abstract, three keywords and an affiliation for every author."
+          },
+          {
+            "key": "retractions",
+            "label": "Articles retracted",
+            "unit": "count",
+            "def": "Articles marked as retracted in the quarter."
+          }
+        ]
+      }
+    ],
+    "notMeasured": [
+      {
+        "label": "Website uptime and security incidents",
+        "why": "Measured by the hosting service and the University IT team, not by this system."
+      },
+      {
+        "label": "Downloads and readership",
+        "why": "The system does not count downloads or readers by country yet."
+      },
+      {
+        "label": "External citations",
+        "why": "Needs a feed from OpenAlex or Crossref. Any figure must name its source and date."
+      },
+      {
+        "label": "Policy engagement and partnerships",
+        "why": "Recorded by the editorial office, not by the system."
+      },
+      {
+        "label": "Author and reviewer satisfaction",
+        "why": "There is no survey tool in the system."
+      },
+      {
+        "label": "Preservation status",
+        "why": "Depends on the preservation arrangement the University chooses."
+      },
+      {
+        "label": "Corrections and retractions handled within policy",
+        "why": "The policy sets no time limit yet, so there is nothing to measure against."
+      }
+    ]
+  },
+  "alert_rules": [
+    {
+      "rule": "deadline_overdue",
+      "severity": "high",
+      "label": "Application deadline has passed",
+      "def": "A service has an application deadline in the past and documents are still outstanding."
+    },
+    {
+      "rule": "deadline_soon",
+      "severity": "medium",
+      "label": "Application deadline is near",
+      "def": "A service has an application deadline within the next 14 days and documents are still outstanding."
+    },
+    {
+      "rule": "action_required",
+      "severity": "high",
+      "label": "A service is marked \"Action required\"",
+      "def": "The tracker status of a service is \"Action required\". The alert carries the recorded next action and owner."
+    },
+    {
+      "rule": "no_owner",
+      "severity": "medium",
+      "label": "Nobody is assigned",
+      "def": "A service is marked \"Action required\" but no owner is recorded."
+    },
+    {
+      "rule": "crossref_failed",
+      "severity": "high",
+      "label": "Crossref deposits have failed",
+      "def": "At least one article has a DOI deposit recorded as failed. Live system only: the prototype has no deposits.",
+      "liveOnly": true
+    },
+    {
+      "rule": "monitor_gap",
+      "severity": "medium",
+      "label": "A monitored measure is below target",
+      "def": "A measure on the Indexing page (regularity, DOI success, metadata, board, international authors, review turnaround) is in the \"gap\" state."
+    },
+    {
+      "rule": "task_overdue",
+      "severity": "medium",
+      "label": "An assigned task is overdue",
+      "def": "An open task is past its due date. The assignee is told as well."
+    },
+    {
+      "rule": "ready_to_apply",
+      "severity": "info",
+      "label": "Every checked requirement is met",
+      "def": "All requirements the system can check for a service are met and no application has been started. A person must still confirm the service's own page."
+    }
+  ],
+  "tracking_number_format": "{journal}-{YYYY}-{seq:05d}"
+}
